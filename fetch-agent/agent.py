@@ -248,12 +248,11 @@ async def handle_user_query(
                 timeout=deadline,
             )
         reply_summary = str(result.get("text", "")).strip()
-        status = str(result.get("status", "completed"))
         _append_history(sender, clean_text, reply_summary)
         return format_structured_reply(
             title=name,
             summary=reply_summary,
-            actions=(copy["confirm"],) if status == "completed" else (),
+            actions=(),
             actions_heading=copy["heading"],
         )
     except asyncio.TimeoutError:

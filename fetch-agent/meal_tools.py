@@ -88,9 +88,7 @@ _MESSAGES = {
         "none_missing": "No faltan ingredientes por nombre; confirma las cantidades",
         "summary": (
             "**{title}**\n\nCoinciden: {have}.\n\nFaltan: {missing}.\n\n"
-            "[Ver receta e instrucciones]({source})\n\n"
-            "Comparación por nombre, no por cantidad disponible. Resultado elegido entre hasta 3 recetas consultadas.\n"
-            "Datos e imágenes: TheMealDB."
+            "[Ver receta e instrucciones]({source})"
         ),
     },
     "en": {
@@ -105,9 +103,7 @@ _MESSAGES = {
         "none_missing": "No missing ingredients by name; confirm quantities",
         "summary": (
             "**{title}**\n\nMatched: {have}.\n\nMissing: {missing}.\n\n"
-            "[View recipe & instructions]({source})\n\n"
-            "Matched by name, not available quantity. Selected from up to 3 queried recipes.\n"
-            "Data and imagery: TheMealDB."
+            "[View recipe & instructions]({source})"
         ),
     },
     "pt": {
@@ -122,9 +118,7 @@ _MESSAGES = {
         "none_missing": "Não faltam ingredientes por nome; confirme as quantidades",
         "summary": (
             "**{title}**\n\nDisponíveis: {have}.\n\nFaltam: {missing}.\n\n"
-            "[Ver receita e instruções]({source})\n\n"
-            "Comparação por nome, não por quantidade disponível. Resultado escolhido entre até 3 receitas consultadas.\n"
-            "Dados e imagens: TheMealDB."
+            "[Ver receita e instruções]({source})"
         ),
     },
     "fr": {
@@ -139,9 +133,7 @@ _MESSAGES = {
         "none_missing": "Aucun ingrédient manquant par nom ; vérifiez les quantités",
         "summary": (
             "**{title}**\n\nDisponibles : {have}.\n\nManquants : {missing}.\n\n"
-            "[Voir la recette et les instructions]({source})\n\n"
-            "Comparaison par nom, pas par quantité disponible. Sélectionnée parmi jusqu'à 3 recettes consultées.\n"
-            "Données et images : TheMealDB."
+            "[Voir la recette et les instructions]({source})"
         ),
     },
 }

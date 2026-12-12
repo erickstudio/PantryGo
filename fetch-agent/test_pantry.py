@@ -101,8 +101,11 @@ class PantryTests(unittest.TestCase):
         self.assertTrue(en_reply.startswith("### Pantry\n"))
         self.assertIn("Matched:", en_reply)
         self.assertIn("Missing:", en_reply)
-        self.assertIn("Confirm quantities and review the full recipe.", en_reply)
         self.assertIn("https://pantry-go-ochre.vercel.app/app.html?recipe=90001#recipes", en_reply)
+        self.assertNotIn("Next steps", en_reply)
+        self.assertNotIn("Confirm quantities", en_reply)
+        self.assertNotIn("Matched by name", en_reply)
+        self.assertNotIn("Data and imagery", en_reply)
         self.assertNotIn("status:", en_reply)
 
     def test_agent_accepts_ingredients_in_a_sentence_without_commas(self):
@@ -123,6 +126,10 @@ class PantryTests(unittest.TestCase):
         self.assertTrue(reply.startswith("### Pantry\n"))
         self.assertIn("https://pantry-go-ochre.vercel.app/app.html?recipe=90001#recipes", reply)
         self.assertNotIn("https://www.themealdb.com/", reply)
+        self.assertNotIn("Siguientes pasos", reply)
+        self.assertNotIn("Confirma las cantidades", reply)
+        self.assertNotIn("Comparación por nombre", reply)
+        self.assertNotIn("Datos e imágenes", reply)
         self.assertNotIn("status:", reply)
         self.assertNotIn("latency:", reply)
 
