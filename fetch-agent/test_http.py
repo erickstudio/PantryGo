@@ -1,9 +1,21 @@
 import importlib.util
 import io
 import json
+import os
 import unittest
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
+from uuid import uuid4
+
+from uagents_core.contrib.protocols.chat import (
+    ChatAcknowledgement,
+    ChatMessage,
+    TextContent,
+)
+from uagents_core.identity import Identity
+from uagents_core.models import Model
+from uagents_core.utils.messages import generate_message_envelope
 
 
 def _load(name: str, filename: str):
@@ -18,6 +30,7 @@ health = _load("pantrygo_health_api", "health.py")
 products = _load("pantrygo_products_api", "products.py")
 nutrition = _load("pantrygo_nutrition_api", "nutrition.py")
 chat = _load("pantrygo_chat_api", "chat.py")
+agent_api = _load("pantrygo_agent_api", "agent.py")
 
 
 class HttpTests(unittest.TestCase):
@@ -132,6 +145,104 @@ class HttpTests(unittest.TestCase):
         ok_req.send_response.assert_called_once_with(200)
         body = json.loads(ok_req.wfile.getvalue())
         self.assertEqual(body["agent_engine"], "asi1")
+
+    def test_agent_webhook_get_status_unconfigured_and_configured(self):
+        with patch.dict(os.environ, {"AGENT_SEED": "", "MS_INGEST_KEY": ""}, clear=False):
+            ep = agent_api.handler.__new__(agent_api.handler)
+            ep.wfile = io.BytesIO()
+            ep.send_response = Mock()
+            ep.send_header = Mock()
+            ep.end_headers = Mock()
+            ep.do_GET()
+            ep.send_response.assert_called_once_with(200)
+            body = json.loads(ep.wfile.getvalue())
+            self.assertEqual(body["status"], "unconfigured")
+            self.assertEqual(body["address"], "")
+            self.assertFalse(body["endpoint_ready"])
+
+        with patch.dict(
+            os.environ,
+            {"AGENT_SEED": "fixture-agent-seed-pantrygo-9999", "MS_INGEST_KEY": "fixture-ingest"},
+            clear=False,
+        ):
+            ep = agent_api.handler.__new__(agent_api.handler)
+            ep.wfile = io.BytesIO()
+            ep.send_response = Mock()
+            ep.send_header = Mock()
+            ep.end_headers = Mock()
+            ep.do_GET()
+            ep.send_response.assert_called_once_with(200)
+            body = json.loads(ep.wfile.getvalue())
+            self.assertEqual(body["status"], "ok")
+            self.assertTrue(body["address"].startswith("agent1"))
+            self.assertTrue(body["endpoint_ready"])
+            self.assertTrue(body["telemetry_ready"])
+
+    def test_agent_webhook_post_signed_chat_ack_and_invalid_envelope(self):
+        receiver_seed = "fixture-agent-seed-pantrygo-9999"
+        receiver = Identity.from_seed(receiver_seed, 0)
+        sender = Identity.from_seed("fixture-external-sender-seed-8888", 0)
+
+        msg = ChatMessage(
+            timestamp=datetime.now(timezone.utc),
+            msg_id=uuid4(),
+            content=[TextContent(type="text", text="Tengo pollo, arroz y ajo")],
+        )
+        env = generate_message_envelope(
+            destination=receiver.address,
+            message_schema_digest=Model.build_schema_digest(msg),
+            message_body=json.loads(msg.model_dump_json()),
+            sender=sender,
+        )
+
+        sent = []
+        tracked = []
+
+        async def fake_query(text, *, sender="local", track_usage=False, sla_seconds=12.0):
+            return f"Receta real para {text}"
+
+        with patch.dict(os.environ, {"AGENT_SEED": receiver_seed}, clear=False):
+            code, payload = agent_api.process_agent_envelope(
+                env.model_dump_json().encode("utf-8"),
+                send_fn=lambda **kw: sent.append(kw),
+                track_fn=lambda who: tracked.append(who),
+                query_fn=fake_query,
+            )
+
+        self.assertEqual(code, 200)
+        self.assertEqual(payload["status"], "replied")
+        self.assertEqual(payload["address"], receiver.address)
+        self.assertEqual(tracked, [sender.address])
+        self.assertEqual(len(sent), 2)
+        self.assertIsInstance(sent[0]["msg"], ChatAcknowledgement)
+        self.assertEqual(sent[0]["msg"].acknowledged_msg_id, msg.msg_id)
+        self.assertIsInstance(sent[1]["msg"], ChatMessage)
+        self.assertIn("Receta real", sent[1]["msg"].content[0].text)
+
+        ack = ChatAcknowledgement(timestamp=datetime.now(timezone.utc), acknowledged_msg_id=uuid4())
+        ack_env = generate_message_envelope(
+            destination=receiver.address,
+            message_schema_digest=Model.build_schema_digest(ack),
+            message_body=json.loads(ack.model_dump_json()),
+            sender=sender,
+        )
+        ack_sent = []
+        ack_tracked = []
+        with patch.dict(os.environ, {"AGENT_SEED": receiver_seed}, clear=False):
+            ack_code, ack_payload = agent_api.process_agent_envelope(
+                ack_env.model_dump_json().encode("utf-8"),
+                send_fn=lambda **kw: ack_sent.append(kw),
+                track_fn=lambda who: ack_tracked.append(who),
+            )
+        self.assertEqual(ack_code, 200)
+        self.assertEqual(ack_payload["status"], "ack_received")
+        self.assertEqual(ack_sent, [])
+        self.assertEqual(ack_tracked, [])
+
+        bad_env = env.model_copy(update={"signature": "sig0000"})
+        with patch.dict(os.environ, {"AGENT_SEED": receiver_seed}, clear=False):
+            bad_code, _ = agent_api.process_agent_envelope(bad_env.model_dump_json().encode("utf-8"))
+        self.assertEqual(bad_code, 400)
 
 
 if __name__ == "__main__":

@@ -48,6 +48,7 @@ def _load_local_api_env():
 
 _load_local_api_env()
 sys.path.insert(0, str(ROOT))
+from api.agent import handler as AgentHandler
 from api.chat import handler as ChatHandler
 from api.health import handler as HealthHandler
 from api.nutrition import handler as NutritionHandler
@@ -60,6 +61,9 @@ class LocalHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
         path = urlsplit(self.path).path
+        if path == "/api/agent":
+            AgentHandler.do_GET(self)
+            return
         if path == "/api/health":
             HealthHandler.do_GET(self)
             return
@@ -79,6 +83,9 @@ class LocalHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
         path = urlsplit(self.path).path
+        if path == "/api/agent":
+            AgentHandler.do_POST(self)
+            return
         if path == "/api/chat":
             ChatHandler.do_POST(self)
             return

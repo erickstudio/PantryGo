@@ -14,18 +14,21 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import inspect
 import logging
 import os
+from pathlib import Path
 import time
 from collections import OrderedDict
 from datetime import datetime, timezone
 from typing import Awaitable, Callable, Sequence
+from urllib.parse import quote, urlsplit
 from uuid import uuid4
 
 try:
     from dotenv import load_dotenv
 
-    load_dotenv()
+    load_dotenv(Path(__file__).resolve().parent / ".env")
 except ImportError:
     pass
 
@@ -226,9 +229,60 @@ async def handle_user_query(
         )
 
 
+def normalize_agent_endpoint(raw: str, default_suffix: str = "/submit") -> str:
+    """Validate and normalize a public HTTP(S) agent endpoint URL."""
+    cleaned = (raw or "").strip().rstrip("/")
+    if not cleaned:
+        return ""
+    parsed = urlsplit(cleaned)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise ValueError("AGENT_ENDPOINT must be a valid http:// or https:// URL.")
+    if default_suffix and not cleaned.endswith(default_suffix):
+        return f"{cleaned}{default_suffix}"
+    return cleaned
+
+
+def build_inspector_url(address: str, port: int, host: str = "127.0.0.1") -> str:
+    """Build the Agentverse Agent Inspector URL for Mailbox / endpoint verification."""
+    local_uri = f"http://{host}:{port}"
+    return f"https://agentverse.ai/inspect/?uri={quote(local_uri, safe='')}&address={quote(address, safe='')}"
+
+
+def build_agent_kwargs() -> dict:
+    """Build uAgents Agent(...) constructor arguments from environment variables."""
+    seed = (os.getenv("AGENT_SEED") or os.getenv("AGENT_SEED_PHRASE") or "").strip()
+    if is_placeholder_seed(seed) and os.getenv("ALLOW_DEV_SEED", "").lower() != "true":
+        raise ValueError(
+            "Set a unique AGENT_SEED in .env so your agent does not collide on Agentverse. "
+            'Generate one with: python3 -c "import secrets; print(secrets.token_hex(24))"'
+        )
+
+    port = _int_env("AGENT_PORT", _int_env("PORT", 8001))
+    raw_endpoint = os.getenv("AGENT_ENDPOINT", "").strip()
+    kwargs: dict = {
+        "name": os.getenv("AGENT_NAME", "pantrygo"),
+        "seed": seed or "shipmas-dev-seed-change-me",
+        "port": port,
+    }
+    if raw_endpoint:
+        kwargs["endpoint"] = [normalize_agent_endpoint(raw_endpoint)]
+        kwargs["mailbox"] = False
+    else:
+        kwargs["mailbox"] = os.getenv("AGENT_MAILBOX", "true").lower() == "true"
+
+    if os.getenv("AGENT_PUBLISH_DETAILS", "true").lower() == "true":
+        kwargs["publish_agent_details"] = True
+
+    readme_file = Path(__file__).resolve().parent / "README.md"
+    if readme_file.is_file():
+        kwargs["readme_path"] = str(readme_file)
+
+    return kwargs
+
+
 def create_uagent():
     """Construct the uAgents Agent + Chat Protocol instance."""
-    from uagents import Agent, Context, Protocol
+    from uagents import Agent, Context, Model, Protocol
     from uagents_core.contrib.protocols.chat import (
         ChatAcknowledgement,
         ChatMessage,
@@ -238,19 +292,37 @@ def create_uagent():
         chat_protocol_spec,
     )
 
-    seed = os.getenv("AGENT_SEED", "").strip()
-    if is_placeholder_seed(seed) and os.getenv("ALLOW_DEV_SEED", "").lower() != "true":
-        raise ValueError(
-            "Set a unique AGENT_SEED in .env so your agent does not collide on Agentverse. "
-            'Generate one with: python3 -c "import secrets; print(secrets.token_hex(24))"'
-        )
+    raw_kwargs = build_agent_kwargs()
+    supported_params = inspect.signature(Agent.__init__).parameters
+    agent_kwargs = {k: v for k, v in raw_kwargs.items() if k in supported_params}
+    agent = Agent(**agent_kwargs)
 
-    agent = Agent(
-        name=os.getenv("AGENT_NAME", "pantrygo"),
-        seed=seed or "shipmas-dev-seed-change-me",
-        port=_int_env("AGENT_PORT", 8001),
-        mailbox=os.getenv("AGENT_MAILBOX", "true").lower() == "true",
-    )
+    class AgentHealthResponse(Model):
+        status: str
+        name: str
+        address: str
+        transport: str
+        mailbox: bool
+        endpoint: str
+        inspector_url: str
+        telemetry_ready: bool
+
+    @agent.on_rest_get("/health", AgentHealthResponse)
+    async def healthcheck(_ctx: Context) -> AgentHealthResponse:
+        endpoint_list = raw_kwargs.get("endpoint") or []
+        endpoint_url = str(endpoint_list[0]) if endpoint_list else ""
+        project_id = (os.getenv("MS_PROJECT_ID") or "pantrygo-143110").strip()
+        ingest_key = os.getenv("MS_INGEST_KEY", "").strip()
+        return AgentHealthResponse(
+            status="ok",
+            name=str(agent.name),
+            address=str(agent.address),
+            transport="endpoint" if endpoint_url else "mailbox",
+            mailbox=bool(raw_kwargs.get("mailbox", False)),
+            endpoint=endpoint_url,
+            inspector_url=build_inspector_url(str(agent.address), int(raw_kwargs["port"])),
+            telemetry_ready=bool(project_id and ingest_key),
+        )
 
     chat_proto = Protocol(spec=chat_protocol_spec)
 
@@ -320,9 +392,16 @@ def main() -> None:
         return
 
     agent = create_uagent()
+    port = _int_env("AGENT_PORT", _int_env("PORT", 8001))
+    raw_endpoint = os.getenv("AGENT_ENDPOINT", "").strip()
+    transport = f"endpoint ({normalize_agent_endpoint(raw_endpoint)})" if raw_endpoint else "mailbox"
+    inspector_url = build_inspector_url(str(agent.address), port)
     print(f"Starting Fetch.ai agent: {agent.name}")
-    print(f"Agentverse address: {agent.address}")
-    print(f"Agentverse profile: https://agentverse.ai/agents/details/{agent.address}/profile")
+    print(f"Agentverse address:    {agent.address}")
+    print(f"Transport mode:        {transport}")
+    print(f"Local health endpoint: http://127.0.0.1:{port}/health")
+    print(f"Agent Inspector URL:   {inspector_url}")
+    print(f"Agentverse profile:    https://agentverse.ai/agents/details/{agent.address}/profile")
     agent.run()
 
 

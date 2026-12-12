@@ -1,2 +1,3 @@
-# Vercel HTTP handlers use the Python standard library only.
+# Vercel HTTP handlers use the Python standard library + lightweight uagents-core for /api/agent.
 # The persistent Fetch.ai worker uses fetch-agent/requirements.txt separately.
+uagents-core>=0.3.0

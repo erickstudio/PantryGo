@@ -372,6 +372,67 @@ class PantryTests(unittest.TestCase):
         self.assertEqual(res_chat["agent_engine"], "asi1")
         self.assertEqual(res_chat["reply"], "Te recomiendo Garlic Chicken.")
 
+    def test_normalize_agent_endpoint_and_inspector_url(self):
+        self.assertEqual(agent.normalize_agent_endpoint(""), "")
+        self.assertEqual(
+            agent.normalize_agent_endpoint("https://pantrygo.example.com/"),
+            "https://pantrygo.example.com/submit",
+        )
+        self.assertEqual(
+            agent.normalize_agent_endpoint("https://pantrygo.example.com/submit"),
+            "https://pantrygo.example.com/submit",
+        )
+        self.assertEqual(
+            agent.normalize_agent_endpoint("https://pantrygo.example.com/api/agent", default_suffix=""),
+            "https://pantrygo.example.com/api/agent",
+        )
+        with self.assertRaises(ValueError):
+            agent.normalize_agent_endpoint("ftp://pantrygo.example.com/submit")
+
+        inspector = agent.build_inspector_url("agent1qfixtureaddress", 8001)
+        self.assertEqual(
+            inspector,
+            "https://agentverse.ai/inspect/?uri=http%3A%2F%2F127.0.0.1%3A8001&address=agent1qfixtureaddress",
+        )
+
+    def test_build_agent_kwargs_mailbox_endpoint_and_seed_guards(self):
+        with patch.dict(
+            os.environ,
+            {
+                "AGENT_SEED": "fixture-unique-pantrygo-seed-123456",
+                "AGENT_NAME": "pantrygo",
+                "AGENT_PORT": "",
+                "PORT": "9010",
+                "AGENT_ENDPOINT": "",
+                "AGENT_MAILBOX": "true",
+                "AGENT_PUBLISH_DETAILS": "true",
+            },
+            clear=False,
+        ):
+            mailbox_kwargs = agent.build_agent_kwargs()
+        self.assertTrue(mailbox_kwargs["mailbox"])
+        self.assertNotIn("endpoint", mailbox_kwargs)
+        self.assertEqual(mailbox_kwargs["port"], 9010)
+        self.assertTrue(mailbox_kwargs["publish_agent_details"])
+        self.assertTrue(mailbox_kwargs["readme_path"].endswith("README.md"))
+
+        with patch.dict(
+            os.environ,
+            {
+                "AGENT_SEED": "fixture-unique-pantrygo-seed-123456",
+                "AGENT_PORT": "8001",
+                "AGENT_ENDPOINT": "https://pantrygo.example.com",
+            },
+            clear=False,
+        ):
+            endpoint_kwargs = agent.build_agent_kwargs()
+        self.assertFalse(endpoint_kwargs["mailbox"])
+        self.assertEqual(endpoint_kwargs["endpoint"], ["https://pantrygo.example.com/submit"])
+
+        with patch.dict(os.environ, {"AGENT_SEED": "", "ALLOW_DEV_SEED": "false"}, clear=False):
+            with self.assertRaises(ValueError):
+                agent.build_agent_kwargs()
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
