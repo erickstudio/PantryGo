@@ -147,8 +147,13 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(body["agent_engine"], "asi1")
 
     def test_agent_webhook_get_status_unconfigured_and_configured(self):
-        with patch.dict(os.environ, {"AGENT_SEED": "", "MS_INGEST_KEY": ""}, clear=False):
+        with patch.dict(
+            os.environ,
+            {"AGENT_SEED": "", "AGENT_SEED_PHRASE": "", "MS_INGEST_KEY": ""},
+            clear=False,
+        ):
             ep = agent_api.handler.__new__(agent_api.handler)
+            ep.path = "/api/agent"
             ep.wfile = io.BytesIO()
             ep.send_response = Mock()
             ep.send_header = Mock()
@@ -263,6 +268,32 @@ class HttpTests(unittest.TestCase):
                 sys.modules.pop("agent", None)
             else:
                 sys.modules["agent"] = prev
+
+    def test_register_agent_on_agentverse_uses_env_and_endpoint(self):
+        captured = {}
+
+        def fake_register(**kwargs):
+            captured.update(kwargs)
+            return True
+
+        with patch.dict(
+            os.environ,
+            {
+                "AGENT_SEED": "",
+                "AGENT_SEED_PHRASE": "fixture-agent-seed-pantrygo-9999",
+                "AGENTVERSE_KEY": "fixture-agentverse-key",
+                "AGENT_NAME": "pantrygo",
+                "AGENT_ENDPOINT": "",
+            },
+            clear=False,
+        ):
+            res = agent_api.register_agent_on_agentverse(force=True, register_fn=fake_register)
+
+        self.assertTrue(res["registered"])
+        self.assertTrue(res["attempted"])
+        self.assertEqual(captured["name"], "PantryGo")
+        self.assertEqual(captured["endpoint"], "https://pantry-go-ochre.vercel.app/api/agent")
+        self.assertTrue(captured["active"])
 
 
 if __name__ == "__main__":

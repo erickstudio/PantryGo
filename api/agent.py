@@ -10,6 +10,7 @@ import os
 import sys
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from urllib.parse import urlsplit
 from uuid import uuid4
 
 _FETCH_AGENT_DIR = Path(__file__).resolve().parents[1] / "fetch-agent"
@@ -71,6 +72,10 @@ try:
     from uagents_core.envelope import Envelope
     from uagents_core.identity import Identity
     from uagents_core.utils.messages import parse_envelope, send_message_to_agent
+    from uagents_core.utils.registration import (
+        RegistrationRequestCredentials,
+        register_chat_agent,
+    )
 
     _UAGENTS_CORE_IMPORT_ERROR = ""
 except Exception as exc:  # pragma: no cover - surfaced safely via GET /api/agent
@@ -81,7 +86,21 @@ except Exception as exc:  # pragma: no cover - surfaced safely via GET /api/agen
     Identity = None
     parse_envelope = None
     send_message_to_agent = None
+    RegistrationRequestCredentials = None
+    register_chat_agent = None
     _UAGENTS_CORE_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"[:200]
+
+_DEFAULT_AGENT_ENDPOINT = "https://pantry-go-ochre.vercel.app/api/agent"
+_DESCRIPTION = (
+    "PantryGo matches ingredients you already have at home against real recipes, "
+    "clearly showing matched and missing ingredients in ES, EN, PT, and FR."
+)
+_AGENTVERSE_REGISTERED = False
+
+
+def _resolve_agent_name() -> str:
+    raw = os.getenv("AGENT_NAME", "PantryGo").strip() or "PantryGo"
+    return "PantryGo" if raw.lower() == "pantrygo" else raw
 
 
 def _resolve_identity():
@@ -93,7 +112,53 @@ def _resolve_identity():
     return Identity.from_seed(seed, 0)
 
 
-def get_agent_status() -> dict:
+def register_agent_on_agentverse(*, force: bool = False, register_fn=None) -> dict:
+    """Idempotently register this external /api/agent Chat Protocol endpoint on Agentverse."""
+    global _AGENTVERSE_REGISTERED
+    seed = (os.getenv("AGENT_SEED") or os.getenv("AGENT_SEED_PHRASE") or "").strip()
+    api_key = (os.getenv("AGENTVERSE_KEY") or os.getenv("AGENTVERSE_API_KEY") or "").strip()
+    endpoint_url = (os.getenv("AGENT_ENDPOINT") or _DEFAULT_AGENT_ENDPOINT).strip().rstrip("/")
+
+    if is_placeholder_seed(seed) or not api_key:
+        return {"registered": False, "attempted": False, "endpoint": endpoint_url, "error": ""}
+    if register_fn is None and (register_chat_agent is None or RegistrationRequestCredentials is None):
+        return {"registered": False, "attempted": False, "endpoint": endpoint_url, "error": ""}
+    if _AGENTVERSE_REGISTERED and not force:
+        return {"registered": True, "attempted": False, "endpoint": endpoint_url, "error": ""}
+
+    readme_file = _FETCH_AGENT_DIR / "README.md"
+    readme_text = readme_file.read_text(encoding="utf-8") if readme_file.is_file() else _DESCRIPTION
+    fn = register_fn or register_chat_agent
+    try:
+        credentials = RegistrationRequestCredentials(
+            agentverse_api_key=api_key,
+            agent_seed_phrase=seed,
+        )
+        ok = fn(
+            name=_resolve_agent_name(),
+            endpoint=endpoint_url,
+            active=True,
+            credentials=credentials,
+            description=_DESCRIPTION,
+            readme=readme_text,
+        )
+        _AGENTVERSE_REGISTERED = bool(ok)
+        return {
+            "registered": _AGENTVERSE_REGISTERED,
+            "attempted": True,
+            "endpoint": endpoint_url,
+            "error": "" if _AGENTVERSE_REGISTERED else "Registration returned False.",
+        }
+    except Exception as exc:  # pragma: no cover - external network errors sanitized
+        return {
+            "registered": False,
+            "attempted": True,
+            "endpoint": endpoint_url,
+            "error": f"{type(exc).__name__}: {exc}"[:200],
+        }
+
+
+def get_agent_status(*, attempt_register: bool = False, force_register: bool = False) -> dict:
     """Return non-secret readiness and address details for GET /api/agent."""
     identity = None
     identity_error = ""
@@ -104,19 +169,25 @@ def get_agent_status() -> dict:
 
     project_id = (os.getenv("MS_PROJECT_ID") or "pantrygo-143110").strip()
     ingest_key = os.getenv("MS_INGEST_KEY", "").strip()
+    agentverse_key = (os.getenv("AGENTVERSE_KEY") or os.getenv("AGENTVERSE_API_KEY") or "").strip()
+    endpoint_url = (os.getenv("AGENT_ENDPOINT") or _DEFAULT_AGENT_ENDPOINT).strip().rstrip("/")
+    endpoint_ready = (
+        identity is not None
+        and not _AGENT_LOAD_ERROR
+        and not _UAGENTS_CORE_IMPORT_ERROR
+        and not identity_error
+    )
     payload = {
         "status": "ok" if identity is not None else "unconfigured",
-        "name": os.getenv("AGENT_NAME", "pantrygo"),
+        "name": _resolve_agent_name(),
         "address": identity.address if identity is not None else "",
         "protocol": "AgentChatProtocol",
         "python": sys.version.split()[0],
-        "endpoint_ready": (
-            identity is not None
-            and not _AGENT_LOAD_ERROR
-            and not _UAGENTS_CORE_IMPORT_ERROR
-            and not identity_error
-        ),
+        "endpoint": endpoint_url,
+        "endpoint_ready": endpoint_ready,
         "telemetry_ready": bool(project_id and ingest_key),
+        "agentverse_key_configured": bool(agentverse_key),
+        "agentverse_registered": bool(_AGENTVERSE_REGISTERED),
     }
     if _AGENT_LOAD_ERROR:
         payload["status"] = "error"
@@ -133,6 +204,11 @@ def get_agent_status() -> dict:
         payload["endpoint_ready"] = False
         payload["error_stage"] = "identity_derive"
         payload["error_detail"] = identity_error
+    elif (attempt_register or force_register) and endpoint_ready and agentverse_key:
+        reg = register_agent_on_agentverse(force=force_register)
+        payload["agentverse_registered"] = bool(reg.get("registered"))
+        if reg.get("error"):
+            payload["registration_error"] = reg["error"]
     return payload
 
 
@@ -257,7 +333,20 @@ class handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         try:
-            self.respond(200, get_agent_status())
+            query = urlsplit(getattr(self, "path", "") or "").query
+            force_register = "register=1" in query
+            auto_register = (
+                os.getenv("VERCEL") == "1"
+                and os.getenv("VERCEL_ENV", "production") == "production"
+                and not _AGENTVERSE_REGISTERED
+            )
+            self.respond(
+                200,
+                get_agent_status(
+                    attempt_register=auto_register,
+                    force_register=force_register,
+                ),
+            )
         except Exception as exc:  # pragma: no cover
             self.respond(500, {"status": "error", "error_type": type(exc).__name__})
 

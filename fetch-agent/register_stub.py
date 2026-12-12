@@ -27,7 +27,7 @@ from llm_client import resolve_llm_config
 
 
 def get_agent_address() -> str:
-    seed = os.getenv("AGENT_SEED", "").strip()
+    seed = (os.getenv("AGENT_SEED") or os.getenv("AGENT_SEED_PHRASE") or "").strip()
     if is_placeholder_seed(seed):
         return "(set a unique AGENT_SEED in .env first)"
     name = os.getenv("AGENT_NAME", "pantrygo")

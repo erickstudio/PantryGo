@@ -429,7 +429,11 @@ class PantryTests(unittest.TestCase):
         self.assertFalse(endpoint_kwargs["mailbox"])
         self.assertEqual(endpoint_kwargs["endpoint"], ["https://pantrygo.example.com/submit"])
 
-        with patch.dict(os.environ, {"AGENT_SEED": "", "ALLOW_DEV_SEED": "false"}, clear=False):
+        with patch.dict(
+            os.environ,
+            {"AGENT_SEED": "", "AGENT_SEED_PHRASE": "", "ALLOW_DEV_SEED": "false"},
+            clear=False,
+        ):
             with self.assertRaises(ValueError):
                 agent.build_agent_kwargs()
 
