@@ -1,0 +1,28 @@
+{
+  "mcpServers": {
+    "RapidAPI Hub - Edamam Nutrition Analysis": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://mcp.rapidapi.com",
+        "--header",
+        "x-api-host:${RAPIDAPI_NUTRITION_HOST}",
+        "--header",
+        "x-api-key:${RAPIDAPI_KEY}"
+      ]
+    },
+    "RapidAPI Hub - Recipe Search and Diet": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://mcp.rapidapi.com",
+        "--header",
+        "x-api-host:${RAPIDAPI_RECIPES_HOST}",
+        "--header",
+        "x-api-key:${RAPIDAPI_KEY}"
+      ]
+    }
+  }
+}

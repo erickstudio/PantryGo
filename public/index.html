@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Busca recetas con los ingredientes que tienes en casa y descubre qué te falta.">
+  <title>PantryGo · Cocina con lo que tienes</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+  <script defer src="https://app.merryshipmas.com/u.js" data-project="pantrygo-143110"></script>
+</head>
+<body>
+  <header><a href="/" class="brand" aria-label="PantryGo, inicio"><span class="symbol" aria-hidden="true">P</span>PantryGo</a><span class="version">Primera cosecha · v0.1</span></header>
+  <main>
+    <section class="intro" aria-labelledby="title">
+      <p class="eyebrow">ABRE LA DESPENSA. ENCUENTRA UNA IDEA.</p>
+      <h1 id="title">Encuentra recetas<br>con lo que <em>ya tienes.</em></h1>
+      <p class="lead">Dinos tus ingredientes. Busca una receta real, revisa qué puedes aprovechar y apunta lo que falta.</p>
+    </section>
+    <section class="search" aria-labelledby="pantry-title">
+      <div class="card-heading"><span class="step">01</span><h2 id="pantry-title">¿Qué hay en tu cocina?</h2></div>
+      <form id="pantry-form">
+        <label for="ingredients">Ingredientes disponibles</label>
+        <textarea id="ingredients" name="ingredients" rows="3" maxlength="600" placeholder="Pollo, arroz, ajo" aria-describedby="input-help" required></textarea>
+        <p id="input-help" class="hint">Hasta 8 ingredientes, separados por comas y sin cantidades. Puedes escribir en español o inglés.</p>
+        <div class="actions"><button id="search-button" type="submit">Buscar una receta <span aria-hidden="true">↗</span></button><button id="sample-button" class="secondary" type="button">Usar ejemplo</button></div>
+      </form>
+      <p class="small-note">Consultamos TheMealDB. Los resultados dependen de las recetas disponibles; no son una búsqueda completa del catálogo.</p>
+    </section>
+    <section id="result" class="result" aria-live="polite" aria-atomic="true" hidden></section>
+    <section class="how" aria-label="Cómo funciona"><div><span>1</span><p>Añade lo que tienes</p></div><div><span>2</span><p>Encuentra una receta</p></div><div><span>3</span><p>Revisa lo que falta</p></div></section>
+  </main>
+  <footer><p>Una idea menos que resolver antes de comer.</p><p>Recetas: <a href="https://www.themealdb.com/" target="_blank" rel="noopener noreferrer">TheMealDB</a> · Prototipo en desarrollo</p></footer>
+</body>
+</html>

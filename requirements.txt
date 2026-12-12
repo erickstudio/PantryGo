@@ -1,0 +1,2 @@
+# Vercel HTTP handlers use the Python standard library only.
+# The persistent Fetch.ai worker uses fetch-agent/requirements.txt separately.
