@@ -82,6 +82,16 @@ class PantryTests(unittest.TestCase):
     def test_needs_input_status_preserved(self):
         reply = asyncio.run(agent.handle_user_query("anything", track_usage=False))
         self.assertIn("status: needs_input", reply)
+        self.assertNotIn("Next actions", reply)
+
+    def test_agent_accepts_ingredients_in_a_sentence_without_commas(self):
+        meal = {**MEAL, "strIngredient4": "Tomato Sauce"}
+        with patch("meal_tools._get_json", side_effect=[{"meals": [{"idMeal": "90001"}]}, {"meals": [meal]}]):
+            result = asyncio.run(agent.run_specialist_task("tengo pollo arroz y salsa de tomate"))
+
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["pantry"], ["chicken_breast", "rice", "tomato_sauce"])
+        self.assertIn("Tomato Sauce", [item["name"] for item in result["matched"]])
 
     def test_user_counter_hashes_sender_and_uses_correct_project(self):
         with patch.dict(os.environ, {"MS_PROJECT_ID": "pantrygo-143110", "MS_INGEST_KEY": "fixture-ingest-key"}):

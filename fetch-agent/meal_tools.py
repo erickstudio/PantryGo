@@ -42,6 +42,7 @@ ALIASES = {
         "tomato", "tomatoes", "chopped tomatoes",
         "tomate cereja",
     ),
+    "tomato_sauce": ("salsa de tomate", "tomato sauce", "molho de tomate", "sauce tomate", "sauce de tomate"),
     "egg": ("huevo", "huevos", "egg", "eggs", "ovo", "ovos", "oeuf", "oeufs"),
     "potato": (
         "papa", "papas", "patata", "patatas",
@@ -422,5 +423,5 @@ async def find_meals(
     }
 
 
-async def find_meal(user_text: str, *, history=None, lang: str = "es") -> dict:
-    return await find_meals(user_text, lang=lang, max_recipes=3, relaxed=False)
+async def find_meal(user_text: str, *, history=None, lang: str = "es", relaxed: bool = False) -> dict:
+    return await find_meals(user_text, lang=lang, max_recipes=3, relaxed=relaxed)

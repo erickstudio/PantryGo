@@ -8,6 +8,7 @@
   let chatHistory = [];
   let currentRecipes = [];
   let currentAdditionalRecipes = [];
+  let recipeTranslations = {};
   let expandedRecipeKey = null;
   let lastProductsData = null;
   let lastNutritionData = null;
@@ -246,7 +247,27 @@
   }
 
   function allMergedRecipes() {
-    return [...currentRecipes, ...currentAdditionalRecipes];
+    const recipes = [...currentRecipes, ...currentAdditionalRecipes];
+    if (currentLang === 'en') return recipes;
+
+    return recipes.map((recipe) => {
+      const translation = recipe.provider === 'TheMealDB' && recipeTranslations.recipes?.[recipe.id]?.[currentLang];
+      if (!translation) return recipe;
+
+      const translateIngredient = (ingredient) => ({
+        ...ingredient,
+        name: recipeTranslations.ingredients[ingredient.name.toLowerCase()]?.[currentLang] || ingredient.name,
+      });
+
+      return {
+        ...recipe,
+        recipe_name: translation.title,
+        steps: translation.steps,
+        matched: (recipe.matched || []).map(translateIngredient),
+        missing: (recipe.missing || []).map(translateIngredient),
+        translated: true,
+      };
+    });
   }
 
   function recipeTags(rec) {
@@ -308,7 +329,9 @@
       if (tagText) meta.append(element('span', tagText, 'card-note'));
       if (youtubeEmbedUrl(rec.youtube_url)) {
         const vpill = element('span', null, 'video-pill');
-        vpill.append(icon('play_circle'), element('span', copy.watchVideoBtn));
+        const playIcon = element('span', 'play_circle', 'material-symbols-outlined');
+        playIcon.setAttribute('aria-hidden', 'true');
+        vpill.append(playIcon, element('span', copy.watchVideoBtn));
         meta.append(vpill);
       }
 
@@ -517,6 +540,9 @@
         drawer.append(element('h4', copy.stepsHeading, null));
         const steps = Array.isArray(rec.steps) ? rec.steps : [];
         if (steps.length) {
+          if (currentLang !== 'en' && !rec.translated) {
+            drawer.append(element('p', copy.originalRecipeLanguage, 'card-note'));
+          }
           const ol = element('ol', null, 'steps-ol');
           steps.forEach((step) => ol.append(element('li', step)));
           drawer.append(ol);
@@ -973,6 +999,19 @@
 
   pantryItems = loadPantry();
   applyLanguage(currentLang);
+  fetch('/recipe-translations.json')
+    .then((response) => (response.ok ? response.json() : {}))
+    .then((translations) => {
+      if (!translations?.recipes) return;
+      const ingredientNames = Object.entries(translations.ingredients || {});
+      recipeTranslations = {
+        recipes: translations.recipes,
+        ingredients: Object.fromEntries(ingredientNames.map(([name, translations]) => [name.toLowerCase(), translations])),
+      };
+      renderAgentRecipesPreview();
+      renderDetailedRecipes();
+    })
+    .catch(() => {});
 
   const initialHash = window.location.hash.replace('#', '');
   if (['agent', 'recipes', 'pantry', 'scanner'].includes(initialHash)) {

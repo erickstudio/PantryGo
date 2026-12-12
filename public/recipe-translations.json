@@ -1,0 +1,96 @@
+{
+  "recipes": {
+    "53453": {
+      "es": {
+        "title": "Curry bengalí de pollo con papas",
+        "steps": [
+          "Calienta el aceite de oliva a fuego medio-alto. Sofríe la cebolla unos 5 minutos, hasta que esté translúcida.",
+          "Agrega la pasta de jengibre y ajo y cocina 5 minutos más. Baja a fuego medio y cocina el tomate de 5 a 10 minutos, hasta que se deshaga.",
+          "Añade la cayena, el curry, el garam masala, la cúrcuma y el comino. Remueve y cocina otros 5 minutos.",
+          "Incorpora el pollo y las papas. Cocina a fuego suave unos 20 minutos, removiendo de vez en cuando, hasta que el pollo esté cocido y las papas tiernas.",
+          "Añade el cilantro, cocina 10 minutos más a fuego suave y sirve caliente."
+        ]
+      },
+      "pt": {
+        "title": "Curry bengali de frango com batatas",
+        "steps": [
+          "Aqueça o azeite em fogo médio-alto. Refogue a cebola por cerca de 5 minutos, até ficar translúcida.",
+          "Junte a pasta de gengibre e alho e cozinhe por mais 5 minutos. Reduza para fogo médio e cozinhe o tomate por 5 a 10 minutos, até desmanchar.",
+          "Acrescente a pimenta-caiena, o curry, o garam masala, a cúrcuma e o cominho. Mexa e cozinhe por mais 5 minutos.",
+          "Junte o frango e as batatas. Cozinhe em fogo brando por cerca de 20 minutos, mexendo às vezes, até o frango cozinhar e as batatas ficarem macias.",
+          "Acrescente o coentro, cozinhe por mais 10 minutos em fogo brando e sirva quente."
+        ]
+      },
+      "fr": {
+        "title": "Curry bengali de poulet aux pommes de terre",
+        "steps": [
+          "Chauffez l’huile d’olive à feu moyen-vif. Faites revenir l’oignon environ 5 minutes, jusqu’à ce qu’il devienne translucide.",
+          "Ajoutez la pâte de gingembre et d’ail et faites cuire 5 minutes de plus. Baissez à feu moyen et faites fondre la tomate pendant 5 à 10 minutes.",
+          "Ajoutez le piment de Cayenne, le curry, le garam masala, le curcuma et le cumin. Mélangez et poursuivez la cuisson 5 minutes.",
+          "Ajoutez le poulet et les pommes de terre. Laissez mijoter environ 20 minutes en remuant de temps à autre, jusqu’à ce que le poulet soit cuit et les pommes de terre tendres.",
+          "Ajoutez la coriandre, laissez mijoter encore 10 minutes et servez chaud."
+        ]
+      }
+    },
+    "53466": {
+      "es": {
+        "title": "Waterzooi belga de pollo",
+        "steps": [
+          "Hierve el pollo con agua y un diente de ajo. Tapa, baja el fuego y cocina 10 minutos. Retira el pollo y reserva el caldo.",
+          "Deja enfriar el pollo. Corta la pechuga en dados y desmenuza el muslo. Retira la piel y los huesos. Corta el puerro, el apio y la zanahoria en tiras finas.",
+          "Derrite la mantequilla con el romero y el laurel. Agrega las verduras, sal y pimienta. Cocina 3 minutos, añade el pollo y cocina tapado 5 minutos.",
+          "Añade las papas, la crema y 120 ml del caldo reservado. Tapa y cocina unos 20 minutos, hasta que las papas estén tiernas.",
+          "Bate la yema con dos cucharadas de crema caliente de la olla. Incorpórala para espesar, baja el fuego, ajusta la sazón y retira las hierbas. Sirve caliente."
+        ]
+      },
+      "pt": {
+        "title": "Waterzooi belga de frango",
+        "steps": [
+          "Ferva o frango com água e um dente de alho. Tampe, abaixe o fogo e cozinhe por 10 minutos. Retire o frango e reserve o caldo.",
+          "Deixe o frango esfriar. Corte o peito em cubos e desfie a coxa. Descarte a pele e os ossos. Corte o alho-poró, o salsão e a cenoura em tiras finas.",
+          "Derreta a manteiga com o alecrim e o louro. Junte os legumes, o sal e a pimenta. Cozinhe por 3 minutos, acrescente o frango e cozinhe tampado por 5 minutos.",
+          "Acrescente as batatas, o creme de leite e 120 ml do caldo reservado. Tampe e cozinhe por cerca de 20 minutos, até as batatas ficarem macias.",
+          "Bata a gema com duas colheres de sopa do creme quente da panela. Misture para engrossar, abaixe o fogo, ajuste o tempero e retire as ervas. Sirva quente."
+        ]
+      },
+      "fr": {
+        "title": "Waterzooi belge de poulet",
+        "steps": [
+          "Portez à ébullition le poulet, l’eau et une gousse d’ail. Couvrez, baissez le feu et laissez mijoter 10 minutes. Retirez le poulet et gardez le bouillon.",
+          "Laissez refroidir le poulet. Coupez le blanc en dés et effilochez la cuisse. Retirez la peau et les os. Taillez le poireau, le céleri et la carotte en fines lanières.",
+          "Faites fondre le beurre avec le romarin et le laurier. Ajoutez les légumes, le sel et le poivre. Faites cuire 3 minutes, ajoutez le poulet et couvrez 5 minutes.",
+          "Ajoutez les pommes de terre, la crème et 120 ml de bouillon réservé. Couvrez et laissez cuire environ 20 minutes, jusqu’à ce que les pommes de terre soient tendres.",
+          "Fouettez le jaune d’œuf avec deux cuillères à soupe de crème chaude prélevée dans la casserole. Incorporez pour épaissir, baissez le feu, rectifiez l’assaisonnement et retirez les herbes. Servez chaud."
+        ]
+      }
+    }
+  },
+  "ingredients": {
+    "Bay Leaf": {"es": "Hoja de laurel", "pt": "Folha de louro", "fr": "Feuille de laurier"},
+    "Carrots": {"es": "Zanahoria", "pt": "Cenoura", "fr": "Carotte"},
+    "Cayenne Pepper": {"es": "Pimienta de Cayena", "pt": "Pimenta-caiena", "fr": "Piment de Cayenne"},
+    "Celery": {"es": "Apio", "pt": "Salsão", "fr": "Céleri"},
+    "Chicken Breast": {"es": "Pechuga de pollo", "pt": "Peito de frango", "fr": "Blanc de poulet"},
+    "Chicken Legs": {"es": "Muslo de pollo", "pt": "Coxa de frango", "fr": "Cuisse de poulet"},
+    "Cilantro": {"es": "Cilantro", "pt": "Coentro", "fr": "Coriandre"},
+    "Cream": {"es": "Crema de leche", "pt": "Creme de leite", "fr": "Crème"},
+    "Curry Powder": {"es": "Curry en polvo", "pt": "Curry em pó", "fr": "Curry en poudre"},
+    "Egg Yolks": {"es": "Yema de huevo", "pt": "Gema de ovo", "fr": "Jaune d’œuf"},
+    "Garam Masala": {"es": "Garam masala", "pt": "Garam masala", "fr": "Garam masala"},
+    "Garlic": {"es": "Ajo", "pt": "Alho", "fr": "Ail"},
+    "Ginger Garlic Paste": {"es": "Pasta de jengibre y ajo", "pt": "Pasta de gengibre e alho", "fr": "Pâte de gingembre et d’ail"},
+    "Ground Cumin": {"es": "Comino molido", "pt": "Cominho em pó", "fr": "Cumin moulu"},
+    "Ground Turmeric": {"es": "Cúrcuma molida", "pt": "Cúrcuma em pó", "fr": "Curcuma moulu"},
+    "Leek": {"es": "Puerro", "pt": "Alho-poró", "fr": "Poireau"},
+    "Olive Oil": {"es": "Aceite de oliva", "pt": "Azeite", "fr": "Huile d’olive"},
+    "Onion": {"es": "Cebolla", "pt": "Cebola", "fr": "Oignon"},
+    "Pepper": {"es": "Pimienta", "pt": "Pimenta", "fr": "Poivre"},
+    "Potatoes": {"es": "Papas", "pt": "Batatas", "fr": "Pommes de terre"},
+    "Red Potatoes": {"es": "Papas rojas", "pt": "Batatas vermelhas", "fr": "Pommes de terre rouges"},
+    "Rosemary": {"es": "Romero", "pt": "Alecrim", "fr": "Romarin"},
+    "Salt": {"es": "Sal", "pt": "Sal", "fr": "Sel"},
+    "Tomato": {"es": "Tomate", "pt": "Tomate", "fr": "Tomate"},
+    "Unsalted Butter": {"es": "Mantequilla sin sal", "pt": "Manteiga sem sal", "fr": "Beurre doux"},
+    "Water": {"es": "Agua", "pt": "Água", "fr": "Eau"}
+  }
+}

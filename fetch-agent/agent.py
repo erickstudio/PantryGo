@@ -155,7 +155,7 @@ async def run_specialist_task(
     Replace or extend this function with your real tool call, external API call,
     or stateful workflow. Keep total runtime well under 15 seconds.
     """
-    return await find_meal(user_text, history=history)
+    return await find_meal(user_text, history=history, relaxed=True)
 
 
 async def handle_user_query(
@@ -188,16 +188,15 @@ async def handle_user_query(
                 timeout=deadline,
             )
         reply_summary = str(result.get("text", "")).strip()
+        status = str(result.get("status", "completed"))
         _append_history(sender, clean_text, reply_summary)
         return format_structured_reply(
             title="PantryGo",
             summary=reply_summary,
-            actions=[
-                "Confirma las cantidades y revisa la receta completa.",
-            ],
+            actions=("Confirma las cantidades y revisa la receta completa.",) if status == "completed" else (),
             model=str(result.get("model", cfg["model_id"] or "unconfigured")),
             latency_ms=int(result.get("latency_ms", 0)),
-            status=str(result.get("status", "completed")),
+            status=status,
         )
     except asyncio.TimeoutError:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
