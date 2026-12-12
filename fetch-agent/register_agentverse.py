@@ -21,12 +21,15 @@ DESCRIPTION = (
 )
 
 
+DEFAULT_VERCEL_ENDPOINT = "https://pantry-go-ochre.vercel.app/api/agent"
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--endpoint",
-        default=os.getenv("AGENT_ENDPOINT", "").strip(),
-        help="Public HTTPS URL to your Vercel /api/agent endpoint (e.g. https://your-app.vercel.app/api/agent).",
+        default=(os.getenv("AGENT_ENDPOINT") or DEFAULT_VERCEL_ENDPOINT).strip(),
+        help="Public HTTPS URL to your Vercel /api/agent endpoint (e.g. https://pantry-go-ochre.vercel.app/api/agent).",
     )
     parser.add_argument(
         "--dry-run",
@@ -35,20 +38,21 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    name = os.getenv("AGENT_NAME", "pantrygo").strip() or "pantrygo"
+    raw_name = os.getenv("AGENT_NAME", "PantryGo").strip() or "PantryGo"
+    name = "PantryGo" if raw_name.lower() == "pantrygo" else raw_name
     seed = (os.getenv("AGENT_SEED") or os.getenv("AGENT_SEED_PHRASE") or "").strip()
-    api_key = os.getenv("AGENTVERSE_API_KEY", "").strip()
+    api_key = (os.getenv("AGENTVERSE_KEY") or os.getenv("AGENTVERSE_API_KEY") or "").strip()
     raw_endpoint = (args.endpoint or "").strip()
     readme_file = Path(__file__).resolve().parent / "README.md"
     readme_text = readme_file.read_text(encoding="utf-8") if readme_file.is_file() else DESCRIPTION
 
     missing: list[str] = []
     if is_placeholder_seed(seed):
-        missing.append("AGENT_SEED")
+        missing.append("AGENT_SEED / AGENT_SEED_PHRASE")
     if not api_key:
-        missing.append("AGENTVERSE_API_KEY")
+        missing.append("AGENTVERSE_KEY / AGENTVERSE_API_KEY")
     if not raw_endpoint:
-        missing.append("AGENT_ENDPOINT (or --endpoint https://<tu-dominio>.vercel.app/api/agent)")
+        missing.append("AGENT_ENDPOINT (or --endpoint https://pantry-go-ochre.vercel.app/api/agent)")
 
     endpoint_url = ""
     if raw_endpoint:
