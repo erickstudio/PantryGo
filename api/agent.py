@@ -29,11 +29,29 @@ def _load_fetch_agent_module():
     return mod
 
 
-_fetch_agent = _load_fetch_agent_module()
-extract_user_text = _fetch_agent.extract_user_text
-handle_user_query = _fetch_agent.handle_user_query
-is_placeholder_seed = _fetch_agent.is_placeholder_seed
-from fetch_users_ping import _post_ping  # noqa: E402
+def _is_placeholder_seed_fallback(seed: str) -> bool:
+    cleaned = (seed or "").strip()
+    return cleaned in {
+        "",
+        "replace-with-a-unique-random-seed-phrase",
+        "replace-with-a-random-seed-phrase",
+        "shipmas-dev-seed-change-me",
+    } or cleaned.startswith("replace-with-")
+
+
+_AGENT_LOAD_ERROR = ""
+try:
+    _fetch_agent = _load_fetch_agent_module()
+    extract_user_text = _fetch_agent.extract_user_text
+    handle_user_query = _fetch_agent.handle_user_query
+    is_placeholder_seed = _fetch_agent.is_placeholder_seed
+    from fetch_users_ping import _post_ping  # noqa: E402
+except Exception as exc:  # pragma: no cover - surfaced safely via GET /api/agent
+    extract_user_text = None
+    handle_user_query = None
+    is_placeholder_seed = _is_placeholder_seed_fallback
+    _post_ping = None
+    _AGENT_LOAD_ERROR = f"{type(exc).__name__}: {exc}"[:200]
 
 try:
     from uagents_core.contrib.protocols.chat import (
@@ -46,7 +64,7 @@ try:
     from uagents_core.utils.messages import parse_envelope, send_message_to_agent
 
     _UAGENTS_CORE_IMPORT_ERROR = ""
-except ImportError as exc:  # pragma: no cover - surfaced clearly via /api/agent health
+except Exception as exc:  # pragma: no cover - surfaced safely via GET /api/agent
     ChatAcknowledgement = None
     ChatMessage = None
     TextContent = None
@@ -54,7 +72,7 @@ except ImportError as exc:  # pragma: no cover - surfaced clearly via /api/agent
     Identity = None
     parse_envelope = None
     send_message_to_agent = None
-    _UAGENTS_CORE_IMPORT_ERROR = str(exc)
+    _UAGENTS_CORE_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"[:200]
 
 
 def _resolve_identity():
@@ -68,7 +86,13 @@ def _resolve_identity():
 
 def get_agent_status() -> dict:
     """Return non-secret readiness and address details for GET /api/agent."""
-    identity = _resolve_identity()
+    identity = None
+    identity_error = ""
+    try:
+        identity = _resolve_identity()
+    except Exception as exc:  # pragma: no cover
+        identity_error = f"{type(exc).__name__}: {exc}"[:200]
+
     project_id = (os.getenv("MS_PROJECT_ID") or "pantrygo-143110").strip()
     ingest_key = os.getenv("MS_INGEST_KEY", "").strip()
     payload = {
@@ -76,11 +100,30 @@ def get_agent_status() -> dict:
         "name": os.getenv("AGENT_NAME", "pantrygo"),
         "address": identity.address if identity is not None else "",
         "protocol": "AgentChatProtocol",
-        "endpoint_ready": identity is not None and not _UAGENTS_CORE_IMPORT_ERROR,
+        "python": sys.version.split()[0],
+        "endpoint_ready": (
+            identity is not None
+            and not _AGENT_LOAD_ERROR
+            and not _UAGENTS_CORE_IMPORT_ERROR
+            and not identity_error
+        ),
         "telemetry_ready": bool(project_id and ingest_key),
     }
-    if _UAGENTS_CORE_IMPORT_ERROR:
+    if _AGENT_LOAD_ERROR:
+        payload["status"] = "error"
+        payload["endpoint_ready"] = False
+        payload["error_stage"] = "fetch_agent_load"
+        payload["error_detail"] = _AGENT_LOAD_ERROR
+    elif _UAGENTS_CORE_IMPORT_ERROR:
         payload["status"] = "dependency_missing"
+        payload["endpoint_ready"] = False
+        payload["error_stage"] = "uagents_core_import"
+        payload["error_detail"] = _UAGENTS_CORE_IMPORT_ERROR
+    elif identity_error:
+        payload["status"] = "error"
+        payload["endpoint_ready"] = False
+        payload["error_stage"] = "identity_derive"
+        payload["error_detail"] = identity_error
     return payload
 
 
@@ -91,6 +134,8 @@ async def _process_agent_envelope_async(
     track_fn=None,
     query_fn=None,
 ) -> tuple[int, dict]:
+    if _AGENT_LOAD_ERROR or extract_user_text is None or handle_user_query is None:
+        return 503, {"status": "error", "error": "fetch-agent loader failed."}
     if _UAGENTS_CORE_IMPORT_ERROR or Envelope is None or parse_envelope is None:
         return 503, {"status": "dependency_missing", "error": "uagents-core is not installed."}
 
@@ -202,7 +247,10 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        self.respond(200, get_agent_status())
+        try:
+            self.respond(200, get_agent_status())
+        except Exception as exc:  # pragma: no cover
+            self.respond(500, {"status": "error", "error_type": type(exc).__name__})
 
     def do_POST(self):
         if self.headers.get("Content-Type", "").split(";")[0].lower() != "application/json":
