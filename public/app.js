@@ -253,6 +253,25 @@
     return [rec.category, rec.area, rec.cuisine].filter(Boolean).join(' · ');
   }
 
+  function youtubeEmbedUrl(rawUrl) {
+    const valid = safeHttpsUrl(rawUrl, ['youtube.com', 'youtu.be']);
+    if (!valid) return '';
+    try {
+      const parsed = new URL(valid);
+      let id = '';
+      if (parsed.hostname.endsWith('youtu.be')) {
+        id = parsed.pathname.replace(/^\/+/, '').split('/')[0];
+      } else if (parsed.pathname.startsWith('/watch')) {
+        id = parsed.searchParams.get('v') || '';
+      } else if (parsed.pathname.startsWith('/embed/') || parsed.pathname.startsWith('/shorts/')) {
+        id = parsed.pathname.split('/')[2] || '';
+      }
+      return /^[A-Za-z0-9_-]{11}$/.test(id) ? `https://www.youtube-nocookie.com/embed/${id}?rel=0` : '';
+    } catch (_err) {
+      return '';
+    }
+  }
+
   function renderAgentRecipesPreview() {
     const copy = t();
     const merged = allMergedRecipes();
@@ -287,6 +306,11 @@
       );
       const tagText = recipeTags(rec);
       if (tagText) meta.append(element('span', tagText, 'card-note'));
+      if (youtubeEmbedUrl(rec.youtube_url)) {
+        const vpill = element('span', null, 'video-pill');
+        vpill.append(icon('play_circle'), element('span', copy.watchVideoBtn));
+        meta.append(vpill);
+      }
 
       const matchedLen = (rec.matched || []).length;
       const missingLen = (rec.missing || []).length;
@@ -395,8 +419,22 @@
       linkRow.style.flexWrap = 'wrap';
 
       const ytHref = safeHttpsUrl(rec.youtube_url, ['youtube.com', 'youtu.be']);
-      if (ytHref) {
-        const yt = element('a', copy.watchVideoBtn, 'btn btn-secondary btn-sm');
+      const ytEmbed = youtubeEmbedUrl(rec.youtube_url);
+      if (ytEmbed) {
+        const ytBtn = element('button', copy.watchVideoBtn, 'btn btn-secondary btn-sm');
+        ytBtn.type = 'button';
+        ytBtn.addEventListener('click', () => {
+          if (!isExpanded) {
+            expandedRecipeKey = key;
+            renderDetailedRecipes();
+            return;
+          }
+          const targetVideo = card.querySelector('.recipe-video-box');
+          if (targetVideo) targetVideo.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        });
+        linkRow.append(ytBtn);
+      } else if (ytHref) {
+        const yt = element('a', copy.openYoutubeFallback, 'btn btn-secondary btn-sm');
         yt.href = ytHref;
         yt.target = '_blank';
         yt.rel = 'noopener noreferrer';
@@ -451,6 +489,30 @@
 
         split.append(haveBox, missBox);
         drawer.append(split);
+
+        if (ytEmbed) {
+          const videoBox = element('div', null, 'recipe-video-box');
+          const videoHead = element('div', null, 'recipe-video-head');
+          videoHead.append(element('h4', copy.videoHeading));
+          if (ytHref) {
+            const ytFallback = element('a', copy.openYoutubeFallback, 'text-link');
+            ytFallback.href = ytHref;
+            ytFallback.target = '_blank';
+            ytFallback.rel = 'noopener noreferrer';
+            videoHead.append(ytFallback);
+          }
+          const frameWrap = element('div', null, 'recipe-video-frame');
+          const iframe = document.createElement('iframe');
+          iframe.src = ytEmbed;
+          iframe.title = rec.recipe_name;
+          iframe.loading = 'lazy';
+          iframe.referrerPolicy = 'strict-origin-when-cross-origin';
+          iframe.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
+          iframe.allowFullscreen = true;
+          frameWrap.append(iframe);
+          videoBox.append(videoHead, frameWrap);
+          drawer.append(videoBox);
+        }
 
         drawer.append(element('h4', copy.stepsHeading, null));
         const steps = Array.isArray(rec.steps) ? rec.steps : [];
