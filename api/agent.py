@@ -54,6 +54,15 @@ except Exception as exc:  # pragma: no cover - surfaced safely via GET /api/agen
     _AGENT_LOAD_ERROR = f"{type(exc).__name__}: {exc}"[:200]
 
 try:
+    import uagents_core.logger as _uagents_logger
+
+    _orig_get_logger = _uagents_logger.get_logger
+
+    def _stdout_only_get_logger(logger_name=None, level=20, log_file=None):
+        return _orig_get_logger(logger_name=logger_name, level=level, log_file=None)
+
+    _uagents_logger.get_logger = _stdout_only_get_logger
+
     from uagents_core.contrib.protocols.chat import (
         ChatAcknowledgement,
         ChatMessage,
