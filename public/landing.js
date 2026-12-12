@@ -1,22 +1,18 @@
 (function () {
   const i18n = window.PantryI18n;
   let currentLang = i18n.detectLang();
-  let healthSnapshot = null;
 
   const selectedSet = new Set();
   const customItems = [];
 
-  const statusPill = document.querySelector('#service-status');
-  const statusText = document.querySelector('#service-status-text');
+  const langSelect = document.querySelector('#landing-lang-select');
+  const mobileMenuBtn = document.querySelector('#mobile-menu-btn');
+  const mobileNavDrawer = document.querySelector('#mobile-nav-drawer');
   const chipGrid = document.querySelector('#quick-chip-grid');
   const countPill = document.querySelector('#quick-selected-count');
   const addForm = document.querySelector('#quick-add-form');
   const addInput = document.querySelector('#quick-add-input');
   const launchBtn = document.querySelector('#quick-launch-btn');
-  const apiBadgesWrap = document.querySelector('#landing-api-badges');
-  const fetchLinksWrap = document.querySelector('#eco-fetch-links');
-  const fetchBadge = document.querySelector('#eco-fetch-badge');
-  const edamamBadge = document.querySelector('#eco-edamam-badge');
 
   function element(tag, text, className) {
     const node = document.createElement(tag);
@@ -55,65 +51,6 @@
     countPill.textContent = i18n.format(copy.quickSelectedCount, { n: selectedSet.size });
   }
 
-  function renderHealth() {
-    const copy = t();
-    if (!healthSnapshot) return;
-    const providers = healthSnapshot.providers || {};
-    const order = ['themealdb', 'openfoodfacts', 'edamam_recipes', 'edamam_nutrition'];
-    apiBadgesWrap.replaceChildren();
-    for (const id of order) {
-      const info = providers[id];
-      const ok = info ? Boolean(info.configured) : false;
-      const badge = element('span', null, `api-badge ${ok ? 'is-ok' : 'is-warn'}`);
-      badge.append(
-        element('span', null, 'api-badge-dot'),
-        element('span', `${copy.providerNames[id]} · ${ok ? copy.statusLabels.completed : copy.statusLabels.not_configured}`),
-      );
-      apiBadgesWrap.append(badge);
-    }
-
-    const agent = healthSnapshot.agent || {};
-    if (fetchBadge) {
-      fetchBadge.className = `api-badge ${agent.llm_configured || agent.asi1_url ? 'is-ok' : 'is-warn'}`;
-      const label = agent.llm_configured
-        ? `${agent.llm_provider.toUpperCase()} (${agent.llm_model})`
-        : copy.engineLocal;
-      fetchBadge.replaceChildren(element('span', null, 'api-badge-dot'), element('span', label));
-    }
-
-    if (fetchLinksWrap) {
-      fetchLinksWrap.replaceChildren();
-      if (agent.asi1_url) {
-        const a1 = element('a', copy.openAsiLink, 'text-link');
-        a1.href = agent.asi1_url;
-        a1.target = '_blank';
-        a1.rel = 'noopener noreferrer';
-        fetchLinksWrap.append(a1);
-      }
-      if (agent.agentverse_url) {
-        const a2 = element('a', copy.openAgentverseLink, 'text-link');
-        a2.href = agent.agentverse_url;
-        a2.target = '_blank';
-        a2.rel = 'noopener noreferrer';
-        fetchLinksWrap.append(a2);
-      }
-      if (!fetchLinksWrap.childNodes.length) {
-        const appLink = element('a', copy.navOpenApp, 'text-link');
-        appLink.href = '/app.html';
-        fetchLinksWrap.append(appLink);
-      }
-    }
-
-    if (edamamBadge) {
-      const edOk = Boolean((providers.edamam_recipes || {}).configured);
-      edamamBadge.className = `api-badge ${edOk ? 'is-ok' : 'is-warn'}`;
-      edamamBadge.replaceChildren(
-        element('span', null, 'api-badge-dot'),
-        element('span', `RapidAPI · ${edOk ? copy.statusLabels.completed : copy.statusLabels.not_configured}`),
-      );
-    }
-  }
-
   function applyLanguage(lang) {
     currentLang = i18n.SUPPORTED.includes(lang) ? lang : 'es';
     try {
@@ -124,10 +61,8 @@
     document.title = copy.landingTitle;
     const metaDesc = document.querySelector('#meta-description');
     if (metaDesc) metaDesc.setAttribute('content', copy.landingDesc);
+    if (langSelect) langSelect.value = currentLang;
 
-    document.querySelectorAll('.lang-btn').forEach((btn) => {
-      btn.setAttribute('aria-pressed', btn.dataset.lang === currentLang ? 'true' : 'false');
-    });
     document.querySelectorAll('[data-i18n]').forEach((node) => {
       const key = node.dataset.i18n;
       if (copy[key]) node.textContent = copy[key];
@@ -137,19 +72,27 @@
       if (copy[key]) node.setAttribute('placeholder', copy[key]);
     });
 
-    if (healthSnapshot && healthSnapshot.ok && statusPill) {
-      statusPill.dataset.state = 'ok';
-      statusText.textContent = copy.statusOk;
-    }
-
     initSelection();
     renderChips();
-    renderHealth();
   }
 
-  document.querySelectorAll('.lang-btn').forEach((btn) => {
-    btn.addEventListener('click', () => applyLanguage(btn.dataset.lang));
-  });
+  if (langSelect) {
+    langSelect.addEventListener('change', (e) => applyLanguage(e.target.value));
+  }
+
+  if (mobileMenuBtn && mobileNavDrawer) {
+    mobileMenuBtn.addEventListener('click', () => {
+      const isOpen = mobileNavDrawer.hidden === false;
+      mobileNavDrawer.hidden = isOpen;
+      mobileMenuBtn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+    });
+    mobileNavDrawer.querySelectorAll('a').forEach((link) => {
+      link.addEventListener('click', () => {
+        mobileNavDrawer.hidden = true;
+        mobileMenuBtn.setAttribute('aria-expanded', 'false');
+      });
+    });
+  }
 
   addForm.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -177,26 +120,5 @@
     window.location.href = '/app.html?autorun=1';
   });
 
-  async function checkHealth() {
-    const copy = t();
-    try {
-      const resp = await fetch('/api/health', { cache: 'no-store' });
-      if (!resp.ok) throw new Error('Health failed');
-      const data = await resp.json();
-      if (data && data.ok) {
-        healthSnapshot = data;
-        statusPill.dataset.state = 'ok';
-        statusText.textContent = copy.statusOk;
-        renderHealth();
-        return;
-      }
-      throw new Error('Health not ok');
-    } catch {
-      statusPill.dataset.state = 'warn';
-      statusText.textContent = copy.statusWarn;
-    }
-  }
-
   applyLanguage(currentLang);
-  checkHealth();
 })();

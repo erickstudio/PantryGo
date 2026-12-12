@@ -28,30 +28,30 @@ _NUTRITION_RE = re.compile(
 
 _GROUNDING_PROMPTS = {
     "es": (
-        "Eres el asistente culinario de PantryGo (Fetch.ai / ASI:One). "
-        "Responde en español natural, cálido y conciso (máximo 130 palabras). "
-        "Basa tu respuesta ÚNICAMENTE en los datos reales proporcionados en el JSON de herramientas: "
-        "recomienda la mejor receta encontrada, menciona qué ingredientes coinciden y cuáles faltan, "
-        "o resume los productos/nutrición reales. Nunca inventes recetas, tiempos de cocción, calorías ni ingredientes."
+        "Eres el asistente de cocina de PantryGo. "
+        "Responde en español natural, cercano y conciso (máximo 130 palabras). "
+        "Basa tu respuesta ÚNICAMENTE en los datos reales proporcionados: "
+        "recomienda la mejor receta encontrada, menciona qué ingredientes ya tienes y cuáles faltan, "
+        "o resume los productos y valores nutricionales reales. Nunca menciones APIs ni inventes recetas, tiempos ni calorías."
     ),
     "en": (
-        "You are PantryGo's culinary AI assistant (Fetch.ai / ASI:One). "
+        "You are PantryGo's home-cooking assistant. "
         "Reply in natural, warm, concise English (under 130 words). "
-        "Ground your reply STRICTLY in the provided real tool JSON: recommend the top matched recipe, "
-        "highlight matched vs missing ingredients, or summarize real products/nutrition. "
-        "Never invent recipes, cook times, calories, or ingredients."
+        "Ground your reply STRICTLY in the provided real data: recommend the top matched recipe, "
+        "highlight ingredients already at home vs missing, or summarize real products/nutrition. "
+        "Never mention APIs or invent recipes, cook times, or calories."
     ),
     "pt": (
-        "Você é o assistente culinário do PantryGo (Fetch.ai / ASI:One). "
+        "Você é o assistente de cozinha do PantryGo. "
         "Responda em português natural e conciso (máximo 130 palavras). "
-        "Baseie sua resposta APENAS nos dados reais do JSON de ferramentas: recomende a melhor receita, "
-        "indique o que coincide e o que falta, ou resuma produtos/nutrição reais. Nunca invente receitas, tempos ou calorias."
+        "Baseie sua resposta APENAS nos dados reais recebidos: recomende a melhor receita, "
+        "indique o que já está em casa e o que falta, ou resuma produtos/nutrição reais. Nunca mencione APIs nem invente receitas ou calorias."
     ),
     "fr": (
-        "Vous êtes l'assistant culinaire de PantryGo (Fetch.ai / ASI:One). "
+        "Vous êtes l'assistant cuisine de PantryGo. "
         "Répondez en français naturel et concis (maximum 130 mots). "
-        "Appuyez-vous UNIQUEMENT sur les données réelles du JSON d'outils : recommandez la meilleure recette, "
-        "indiquez les ingrédients disponibles et manquants, ou résumez les produits/nutrition réels. N'inventez jamais de données."
+        "Appuyez-vous UNIQUEMENT sur les données réelles fournies : recommandez la meilleure recette, "
+        "indiquez les ingrédients disponibles et manquants, ou résumez les produits/valeurs réels. Ne mentionnez jamais d'API et n'inventez rien."
     ),
 }
 
@@ -117,7 +117,7 @@ def _build_deterministic_reply(
         steps = top.get("steps") or []
 
         if lang == "en":
-            parts = [f"I recommend **{top['recipe_name']}** ({pct}% pantry match, source: TheMealDB)."]
+            parts = [f"I recommend **{top['recipe_name']}** ({pct}% pantry match)."]
             if matched_names:
                 parts.append(f"You already have: {matched_names}.")
             if wants_missing or missing_names:
@@ -125,11 +125,11 @@ def _build_deterministic_reply(
             if wants_steps and steps:
                 parts.append("First steps: " + " ".join(f"{i+1}. {s}" for i, s in enumerate(steps[:3])))
             elif alt_count:
-                parts.append(f"I also loaded {alt_count} more option(s) below so you can inspect full steps.")
+                parts.append(f"I also found {alt_count} more option(s) below with step-by-step instructions.")
             return " ".join(parts)
 
         if lang == "pt":
-            parts = [f"Recomendo **{top['recipe_name']}** ({pct}% na sua despensa, fonte: TheMealDB)."]
+            parts = [f"Recomendo **{top['recipe_name']}** ({pct}% na sua despensa)."]
             if matched_names:
                 parts.append(f"Você já tem: {matched_names}.")
             if wants_missing or missing_names:
@@ -137,11 +137,11 @@ def _build_deterministic_reply(
             if wants_steps and steps:
                 parts.append("Primeiros passos: " + " ".join(f"{i+1}. {s}" for i, s in enumerate(steps[:3])))
             elif alt_count:
-                parts.append(f"Também carreguei mais {alt_count} opção(ões) abaixo com o passo a passo real.")
+                parts.append(f"Também encontrei mais {alt_count} opção(ões) abaixo com o passo a passo.")
             return " ".join(parts)
 
         if lang == "fr":
-            parts = [f"Je recommande **{top['recipe_name']}** ({pct}% disponible, source : TheMealDB)."]
+            parts = [f"Je recommande **{top['recipe_name']}** ({pct}% disponible)."]
             if matched_names:
                 parts.append(f"Vous avez déjà : {matched_names}.")
             if wants_missing or missing_names:
@@ -149,10 +149,10 @@ def _build_deterministic_reply(
             if wants_steps and steps:
                 parts.append("Premières étapes : " + " ".join(f"{i+1}. {s}" for i, s in enumerate(steps[:3])))
             elif alt_count:
-                parts.append(f"J'ai aussi chargé {alt_count} autre(s) option(s) ci-dessous avec les étapes réelles.")
+                parts.append(f"J'ai aussi trouvé {alt_count} autre(s) option(s) ci-dessous avec les étapes.")
             return " ".join(parts)
 
-        parts = [f"Te recomiendo **{top['recipe_name']}** ({pct}% en tu despensa, fuente: TheMealDB)."]
+        parts = [f"Te recomiendo **{top['recipe_name']}** ({pct}% en tu despensa)."]
         if matched_names:
             parts.append(f"Ya tienes: {matched_names}.")
         if wants_missing or missing_names:
@@ -160,35 +160,39 @@ def _build_deterministic_reply(
         if wants_steps and steps:
             parts.append("Primeros pasos: " + " ".join(f"{i+1}. {s}" for i, s in enumerate(steps[:3])))
         elif alt_count:
-            parts.append(f"También cargué {alt_count} opción(es) más abajo para que veas ingredientes y pasos reales.")
+            parts.append(f"También encontré {alt_count} opción(es) más abajo para que veas ingredientes y pasos.")
         return " ".join(parts)
 
     if nutrition and nutrition.get("status") == "completed":
         kcal = nutrition.get("calories")
         weight = nutrition.get("total_weight_g")
         if lang == "en":
-            return f"Edamam Nutrition for {nutrition.get('query')}: {kcal} kcal ({weight} g analyzed)."
+            return f"Nutrition for {nutrition.get('query')}: {kcal} kcal ({weight} g analyzed)."
         if lang == "pt":
-            return f"Edamam Nutrition para {nutrition.get('query')}: {kcal} kcal ({weight} g analisados)."
+            return f"Valores para {nutrition.get('query')}: {kcal} kcal ({weight} g analisados)."
         if lang == "fr":
-            return f"Edamam Nutrition pour {nutrition.get('query')} : {kcal} kcal ({weight} g analysés)."
-        return f"Edamam Nutrición para {nutrition.get('query')}: {kcal} kcal ({weight} g analizados)."
+            return f"Valeurs pour {nutrition.get('query')} : {kcal} kcal ({weight} g analysés)."
+        return f"Valores para {nutrition.get('query')}: {kcal} kcal ({weight} g analizados)."
 
     if products:
         names = ", ".join(p["name"] for p in products[:3])
         if lang == "en":
-            return f"Found {len(products)} product(s) on Open Food Facts: {names}."
+            return f"Found {len(products)} matching product(s): {names}."
         if lang == "pt":
-            return f"Encontrei {len(products)} produto(s) no Open Food Facts: {names}."
+            return f"Encontrei {len(products)} produto(s): {names}."
         if lang == "fr":
-            return f"Trouvé {len(products)} produit(s) sur Open Food Facts : {names}."
-        return f"Encontré {len(products)} producto(s) en Open Food Facts: {names}."
+            return f"Trouvé {len(products)} produit(s) : {names}."
+        return f"Encontré {len(products)} producto(s): {names}."
 
     if additional_recipes:
         top_e = additional_recipes[0]
         if lang == "en":
-            return f"Found recipe via Edamam: **{top_e['recipe_name']}**."
-        return f"Encontré la receta vía Edamam: **{top_e['recipe_name']}**."
+            return f"Found recipe: **{top_e['recipe_name']}**."
+        if lang == "pt":
+            return f"Encontrei a receita: **{top_e['recipe_name']}**."
+        if lang == "fr":
+            return f"Recette trouvée : **{top_e['recipe_name']}**."
+        return f"Encontré la receta: **{top_e['recipe_name']}**."
 
     return {
         "es": "No encontré coincidencias completas para esa consulta. Prueba colocando otro ingrediente principal o revisando tus ingredientes en Mi Despensa.",

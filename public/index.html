@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta id="meta-description" name="description" content="Asistente culinario con IA (Fetch.ai · ASI:One), recetas reales de TheMealDB y Edamam, productos y códigos EAN en Open Food Facts.">
+  <meta id="meta-description" name="description" content="Descubre recetas con los ingredientes de tu despensa, revisa lo que falta y consulta información nutricional al instante.">
   <title>PantryGo — Cocina mejor con lo que ya tienes en casa</title>
   <link rel="stylesheet" href="/style.css">
   <script src="/i18n.js" defer></script>
@@ -15,56 +15,70 @@
     <div class="container">
       <header class="landing-header">
         <a href="/" class="brand-link" aria-label="PantryGo">PantryGo</a>
+
         <nav aria-label="Navegación principal" class="landing-nav">
           <a href="#como-funciona" class="nav-link" data-i18n="navHow">Cómo funciona</a>
-          <a href="#apis" class="nav-link" data-i18n="navApis">Agente y APIs</a>
-          <a href="/app.html" class="nav-link" data-i18n="navApp">Asistente IA</a>
+          <a href="#beneficios" class="nav-link" data-i18n="navBenefits">Beneficios</a>
+          <a href="/app.html" class="nav-link" data-i18n="navApp">Cocinar</a>
         </nav>
+
         <div class="header-actions">
-          <div class="lang-switch" role="group" aria-label="Language">
-            <button type="button" class="lang-btn" data-lang="es" aria-pressed="true">ES</button>
-            <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
-            <button type="button" class="lang-btn" data-lang="pt" aria-pressed="false">PT</button>
-            <button type="button" class="lang-btn" data-lang="fr" aria-pressed="false">FR</button>
-          </div>
-          <div id="service-status" class="status-pill" data-state="checking" role="status" aria-live="polite">
-            <span class="status-dot" aria-hidden="true"></span>
-            <span id="service-status-text" data-i18n="statusChecking">Comprobando APIs…</span>
-          </div>
-          <a href="/app.html" class="btn btn-primary btn-sm" data-i18n="navOpenApp">Abrir Asistente →</a>
+          <select id="landing-lang-select" class="lang-select" aria-label="Idioma">
+            <option value="es">ES</option>
+            <option value="en">EN</option>
+            <option value="pt">PT</option>
+            <option value="fr">FR</option>
+          </select>
+          <a href="/app.html" class="btn btn-primary btn-sm header-cta-desktop" data-i18n="navOpenApp">Abrir PantryGo →</a>
+          <button
+            id="mobile-menu-btn"
+            type="button"
+            class="mobile-menu-btn"
+            aria-expanded="false"
+            aria-controls="mobile-nav-drawer"
+            aria-label="Menú"
+          >
+            <span class="material-symbols-outlined" aria-hidden="true">menu</span>
+          </button>
         </div>
       </header>
 
+      <nav id="mobile-nav-drawer" class="mobile-nav-drawer" aria-label="Menú móvil" hidden>
+        <a href="#como-funciona" data-i18n="navHow">Cómo funciona</a>
+        <a href="#beneficios" data-i18n="navBenefits">Beneficios</a>
+        <a href="/app.html" data-i18n="navOpenApp">Abrir PantryGo →</a>
+      </nav>
+
       <section class="landing-hero-grid" aria-labelledby="landing-title">
         <div class="hero-copy">
-          <span class="eyebrow-pill" data-i18n="landingEyebrow">Fetch.ai · ASI:One · TheMealDB · Open Food Facts</span>
+          <span class="eyebrow-pill" data-i18n="landingEyebrow">Cocina diaria sin desperdicios</span>
           <h1 id="landing-title" class="display-h1" data-i18n="landingHeroTitle">
             Cocina mejor con lo que ya tienes en casa.
           </h1>
           <p class="hero-lead" data-i18n="landingHeroLead">
-            Selecciona tus ingredientes, dicta por voz o escanea un código de barras. Nuestro agente culinario cruza recetas reales en segundos, te muestra pasos auténticos y apunta exactamente lo que falta.
+            Marca lo que hay en tu nevera, dicta con tu voz o escanea un código de barras. Te mostramos recetas listas para preparar hoy, pasos claros y exactamente lo que falta.
           </p>
 
           <div class="hero-cta-row">
-            <a href="/app.html" class="btn btn-primary" data-i18n="landingPrimaryCta">Hablar con el Asistente IA →</a>
+            <a href="/app.html" class="btn btn-primary" data-i18n="landingPrimaryCta">Empezar a cocinar →</a>
             <a href="#como-funciona" class="btn btn-secondary" data-i18n="landingSecondaryCta">Ver cómo funciona</a>
           </div>
 
           <ul class="hero-pillars">
             <li>
               <span class="material-symbols-outlined pillar-icon" aria-hidden="true">auto_awesome</span>
-              <span class="pillar-title" data-i18n="cap1Title">Asistente real</span>
-              <span class="pillar-desc" data-i18n="cap1Desc">Conversación multi-turno con herramientas reales y soporte ASI:One.</span>
+              <span class="pillar-title" data-i18n="cap1Title">Recetas a tu medida</span>
+              <span class="pillar-desc" data-i18n="cap1Desc">Prioriza platos que aprovechan al máximo lo que ya tienes.</span>
             </li>
             <li>
               <span class="material-symbols-outlined pillar-icon is-sage" aria-hidden="true">restaurant</span>
-              <span class="pillar-title" data-i18n="cap2Title">Recetas y pasos</span>
-              <span class="pillar-desc" data-i18n="cap2Desc">Cobertura exacta de tu despensa e instrucciones originales.</span>
+              <span class="pillar-title" data-i18n="cap2Title">Paso a paso claro</span>
+              <span class="pillar-desc" data-i18n="cap2Desc">Ingredientes, medidas y preparación completa sin rodeos.</span>
             </li>
             <li>
               <span class="material-symbols-outlined pillar-icon" aria-hidden="true">kitchen</span>
-              <span class="pillar-title" data-i18n="cap3Title">Despensa y escáner</span>
-              <span class="pillar-desc" data-i18n="cap3Desc">Productos reales, Nutri-Score y códigos EAN en Open Food Facts.</span>
+              <span class="pillar-title" data-i18n="cap3Title">Escáner y despensa</span>
+              <span class="pillar-desc" data-i18n="cap3Desc">Consulta productos por código de barras y organiza tu cocina.</span>
             </li>
           </ul>
         </div>
@@ -73,7 +87,7 @@
           <div class="card-headline-row">
             <div>
               <h2 id="quick-card-title" data-i18n="quickCardTitle">Empieza con tu despensa</h2>
-              <p class="card-sub" data-i18n="quickCardSub">Marca lo que tienes ahora mismo y consulta al asistente con datos reales.</p>
+              <p class="card-sub" data-i18n="quickCardSub">Marca lo que tienes hoy en casa para ver ideas al instante.</p>
             </div>
             <span id="quick-selected-count" class="count-pill tabular-nums">3 seleccionados</span>
           </div>
@@ -93,13 +107,11 @@
           </form>
 
           <button id="quick-launch-btn" type="button" class="btn btn-primary btn-block" data-i18n="quickLaunchCta">
-            Consultar al Asistente ahora →
+            Ver recetas con mi selección →
           </button>
 
-          <div id="landing-api-badges" class="apis-badges-wrap"></div>
-
           <p class="card-note" data-i18n="quickCardNote">
-            Tu selección se guarda en tu navegador y abre el asistente listo para consultar las APIs reales.
+            Tu selección se guarda en este dispositivo para que no tengas que repetirla.
           </p>
         </section>
       </section>
@@ -110,98 +122,80 @@
     <section id="como-funciona" class="landing-section" aria-labelledby="how-heading">
       <header class="section-header">
         <h2 id="how-heading" data-i18n="howHeading">De tu nevera al plato en tres pasos</h2>
-        <p data-i18n="howLead">Sin listas interminables ni datos inventados: cada receta, paso e ingrediente viene de una fuente real.</p>
+        <p data-i18n="howLead">Sin listas interminables ni pasos complicados: solo lo necesario para decidir qué comer hoy.</p>
       </header>
 
       <div class="showcase-grid">
         <article class="showcase-card">
           <img
             src="https://www.themealdb.com/images/media/meals/nmxec11782498644.jpg"
-            alt="Belgian Waterzooi Chicken — TheMealDB"
+            alt="Pollo con verduras frescas"
             loading="lazy"
           >
           <div class="showcase-card-body">
-            <span class="kicker" data-i18n="step1Label">Paso 1 · Captura real</span>
+            <span class="kicker" data-i18n="step1Label">Paso 1 · Tu despensa</span>
             <h3 data-i18n="step1Title">Marca, dicta o escanea</h3>
-            <p data-i18n="step1Desc">Selecciona ingredientes de tu despensa, usa el dictado por voz del navegador o consulta un código de barras EAN.</p>
+            <p data-i18n="step1Desc">Elige tus ingredientes, usa el dictado por voz o escanea el código de barras de cualquier producto.</p>
           </div>
         </article>
 
         <article class="showcase-card">
           <img
             src="https://www.themealdb.com/images/media/meals/wvpsxx1468256321.jpg"
-            alt="Teriyaki Chicken Casserole — TheMealDB"
+            alt="Cazuela de pollo teriyaki"
             loading="lazy"
           >
           <div class="showcase-card-body">
-            <span class="kicker is-sage" data-i18n="step2Label">Paso 2 · Cruce inteligente</span>
-            <h3 data-i18n="step2Title">El agente compara fuentes</h3>
-            <p data-i18n="step2Desc">Consultamos TheMealDB, Open Food Facts y Edamam al mismo tiempo para ordenar las mejores coincidencias.</p>
+            <span class="kicker is-sage" data-i18n="step2Label">Paso 2 · Comparación</span>
+            <h3 data-i18n="step2Title">Encuentra la mejor opción</h3>
+            <p data-i18n="step2Desc">Ordenamos las recetas según lo que ya tienes en casa y separamos lo que te falta por comprar.</p>
           </div>
         </article>
 
         <article class="showcase-card">
           <img
             src="https://www.themealdb.com/images/media/meals/uvuyxu1503067369.jpg"
-            alt="Cajun spiced fish tacos — TheMealDB"
+            alt="Tacos de pescado especiados"
             loading="lazy"
           >
           <div class="showcase-card-body">
-            <span class="kicker" data-i18n="step3Label">Paso 3 · Cocina sin dudas</span>
+            <span class="kicker" data-i18n="step3Label">Paso 3 · A cocinar</span>
             <h3 data-i18n="step3Title">Sigue los pasos reales</h3>
-            <p data-i18n="step3Desc">Revisa las medidas que coinciden, lo que falta por comprar y el paso a paso completo con enlace original.</p>
+            <p data-i18n="step3Desc">Consulta las medidas exactas, instrucciones paso a paso y el enlace directo a la receta.</p>
           </div>
         </article>
       </div>
     </section>
 
-    <section id="apis" class="landing-section" aria-labelledby="apis-heading">
+    <section id="beneficios" class="landing-section" aria-labelledby="benefits-heading">
       <header class="section-header">
-        <h2 id="apis-heading" data-i18n="apisHeading">Ecosistema Fetch.ai, ASI:One y APIs conectadas</h2>
-        <p data-i18n="apisLead">Arquitectura desacoplada: web y APIs HTTP en Vercel, agente persistente Fetch.ai para Agentverse y fuentes abiertas en tiempo real.</p>
+        <h2 id="benefits-heading" data-i18n="benefitsHeading">Pensado para tu cocina diaria</h2>
+        <p data-i18n="benefitsLead">Todo lo esencial para aprovechar mejor tus compras y ahorrar tiempo antes de comer.</p>
       </header>
 
-      <div class="ecosystem-grid">
-        <article class="ecosystem-card">
-          <div>
-            <span id="eco-fetch-badge" class="api-badge is-ok"><span class="api-badge-dot"></span><span>Fetch.ai · ASI:One</span></span>
-            <h3 data-i18n="apiFetchTitle">Fetch.ai · ASI:One</h3>
-            <p data-i18n="apiFetchDesc">Motor de razonamiento sobre respuestas reales de herramientas y conexión al agente persistente en Agentverse.</p>
-          </div>
-          <div id="eco-fetch-links" class="ecosystem-links"></div>
+      <div class="benefits-grid">
+        <article class="benefit-card">
+          <span class="kicker is-sage" data-i18n="ben1Kicker">Despensa</span>
+          <h3 data-i18n="ben1Title">Aprovecha tu nevera</h3>
+          <p data-i18n="ben1Desc">Prioriza recetas según el porcentaje real de ingredientes que ya tienes en casa.</p>
         </article>
 
-        <article class="ecosystem-card">
-          <div>
-            <span id="eco-meal-badge" class="api-badge is-ok"><span class="api-badge-dot"></span><span>TheMealDB</span></span>
-            <h3 data-i18n="apiMealTitle">TheMealDB V1</h3>
-            <p data-i18n="apiMealDesc">Catálogo real de recetas completas con fotografía, ingredientes detallados, pasos y video en YouTube cuando existe.</p>
-          </div>
-          <div class="ecosystem-links">
-            <a href="https://www.themealdb.com/" target="_blank" rel="noopener noreferrer" class="text-link">themealdb.com ↗</a>
-          </div>
+        <article class="benefit-card">
+          <span class="kicker" data-i18n="ben2Kicker">Preparación</span>
+          <h3 data-i18n="ben2Title">Paso a paso claro</h3>
+          <p data-i18n="ben2Desc">Consulta medidas, ingredientes faltantes e instrucciones completas en un solo lugar.</p>
         </article>
 
-        <article class="ecosystem-card">
-          <div>
-            <span id="eco-off-badge" class="api-badge is-ok"><span class="api-badge-dot"></span><span>Open Food Facts</span></span>
-            <h3 data-i18n="apiOffTitle">Open Food Facts</h3>
-            <p data-i18n="apiOffDesc">Búsqueda por texto y código EAN (8–14 dígitos) con Nutri-Score, NOVA y valores nutricionales por 100 g.</p>
-          </div>
-          <div class="ecosystem-links">
-            <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer" class="text-link">openfoodfacts.org ↗</a>
-          </div>
+        <article class="benefit-card">
+          <span class="kicker is-sage" data-i18n="ben3Kicker">Productos</span>
+          <h3 data-i18n="ben3Title">Escáner de despensa</h3>
+          <p data-i18n="ben3Desc">Busca alimentos por nombre o código de barras para ver Nutri-Score y valores por 100 g.</p>
         </article>
 
-        <article class="ecosystem-card">
-          <div>
-            <span id="eco-edamam-badge" class="api-badge is-warn"><span class="api-badge-dot"></span><span>RapidAPI · Edamam</span></span>
-            <h3 data-i18n="apiEdamamTitle">Edamam (RapidAPI)</h3>
-            <p data-i18n="apiEdamamDesc">Búsqueda de recetas y análisis nutricional por ingrediente cuando RAPIDAPI_KEY tiene suscripción activa.</p>
-          </div>
-          <div class="ecosystem-links">
-            <a href="/app.html#scanner" class="text-link" data-i18n="navScanner">Escáner</a>
-          </div>
+        <article class="benefit-card">
+          <span class="kicker" data-i18n="ben4Kicker">Idiomas</span>
+          <h3 data-i18n="ben4Title">En tu idioma</h3>
+          <p data-i18n="ben4Desc">Escribe y consulta en español, inglés, portugués o francés de forma natural.</p>
         </article>
       </div>
     </section>
@@ -210,9 +204,9 @@
       <div class="cta-banner">
         <div>
           <h2 data-i18n="bannerCtaTitle">¿Listo para cocinar con lo que hay hoy en casa?</h2>
-          <p data-i18n="bannerCtaLead">Abre el asistente completo, administra tu despensa y consulta todas las fuentes en español, inglés, portugués o francés.</p>
+          <p data-i18n="bannerCtaLead">Abre PantryGo, guarda tu despensa y encuentra tu próxima comida en segundos.</p>
         </div>
-        <a href="/app.html" class="btn btn-primary" data-i18n="bannerCtaBtn">Ir al Asistente IA →</a>
+        <a href="/app.html" class="btn btn-primary" data-i18n="bannerCtaBtn">Abrir PantryGo →</a>
       </div>
     </section>
   </main>
@@ -221,7 +215,7 @@
     <div class="container footer-inner">
       <span class="footer-brand">PantryGo</span>
       <p class="footer-meta">
-        <span data-i18n="footerMeta">Datos reales: TheMealDB · Open Food Facts (ODbL) · Edamam · Fetch.ai / ASI:One</span> ·
+        <span data-i18n="footerMeta">Recetas: TheMealDB · Productos: Open Food Facts</span> ·
         <a href="https://www.themealdb.com/" target="_blank" rel="noopener noreferrer">TheMealDB</a> ·
         <a href="https://world.openfoodfacts.org/" target="_blank" rel="noopener noreferrer">Open Food Facts</a>
       </p>

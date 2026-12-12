@@ -4,7 +4,6 @@
   let currentView = 'agent';
   let recipeFilter = 'all';
   let pantryCategory = 'all';
-  let healthSnapshot = null;
   let pantryItems = [];
   let chatHistory = [];
   let currentRecipes = [];
@@ -18,12 +17,9 @@
   let recognition = null;
   let isListening = false;
 
-  const statusPill = document.querySelector('#service-status');
-  const statusText = document.querySelector('#service-status-text');
+  const sidebarPantryPill = document.querySelector('#sidebar-pantry-pill');
+  const mobilePantryPill = document.querySelector('#mobile-pantry-pill');
   const sidebarPantryCount = document.querySelector('#sidebar-pantry-count');
-  const sidebarFetchStatus = document.querySelector('#sidebar-fetch-status');
-  const sidebarFetchLinks = document.querySelector('#sidebar-fetch-links');
-  const agentApiBadges = document.querySelector('#agent-api-badges');
 
   const chatForm = document.querySelector('#chat-form');
   const chatInput = document.querySelector('#chat-input');
@@ -154,11 +150,14 @@
   function renderPantryUI() {
     const copy = t();
     const active = checkedNames();
+    const pillLabel = i18n.format(copy.inHomePill, { n: pantryItems.length });
+    if (sidebarPantryPill) sidebarPantryPill.textContent = pillLabel;
+    if (mobilePantryPill) mobilePantryPill.textContent = pillLabel;
+
     sidebarPantryCount.textContent = i18n.format(copy.sidebarPantryCount, { n: pantryItems.length });
     pantryCatAllBtn.textContent = i18n.format(copy.pantryCatAll, { n: pantryItems.length });
     pantryAskBtn.textContent = i18n.format(copy.pantryCheckBtn, { n: active.length });
 
-    // Agent active chips
     activeChipsWrap.replaceChildren();
     pantryItems.forEach((item, idx) => {
       if (!item.checked) return;
@@ -178,7 +177,6 @@
       activeChipsWrap.append(chip);
     });
 
-    // Pantry list
     pantryListEl.replaceChildren();
     pantryItems.forEach((item, index) => {
       if (pantryCategory !== 'all' && item.zone !== pantryCategory) return;
@@ -231,43 +229,6 @@
     });
   }
 
-  function renderHealthUI() {
-    const copy = t();
-    if (!healthSnapshot) return;
-    const providers = healthSnapshot.providers || {};
-    agentApiBadges.replaceChildren();
-    for (const id of ['themealdb', 'openfoodfacts', 'edamam_recipes', 'edamam_nutrition']) {
-      const ok = Boolean((providers[id] || {}).configured);
-      const badge = element('span', null, `api-badge ${ok ? 'is-ok' : 'is-warn'}`);
-      badge.append(
-        element('span', null, 'api-badge-dot'),
-        element('span', `${copy.providerNames[id]} · ${ok ? copy.statusLabels.completed : copy.statusLabels.not_configured}`),
-      );
-      agentApiBadges.append(badge);
-    }
-
-    const agent = healthSnapshot.agent || {};
-    sidebarFetchStatus.textContent = agent.llm_configured
-      ? `${copy.engineAsi} (${agent.llm_model})`
-      : copy.engineLocal;
-
-    sidebarFetchLinks.replaceChildren();
-    if (agent.asi1_url) {
-      const a1 = element('a', copy.openAsiLink, 'text-link');
-      a1.href = agent.asi1_url;
-      a1.target = '_blank';
-      a1.rel = 'noopener noreferrer';
-      sidebarFetchLinks.append(a1);
-    }
-    if (agent.agentverse_url) {
-      const a2 = element('a', copy.openAgentverseLink, 'text-link');
-      a2.href = agent.agentverse_url;
-      a2.target = '_blank';
-      a2.rel = 'noopener noreferrer';
-      sidebarFetchLinks.append(a2);
-    }
-  }
-
   function renderConversation() {
     const copy = t();
     chatMessagesEl.replaceChildren();
@@ -278,41 +239,18 @@
     chatHistory.forEach((turn) => {
       const box = element('article', null, `chat-msg ${turn.role === 'user' ? 'is-user' : 'is-agent'}`);
       const meta = element('div', null, 'chat-msg-meta');
-      if (turn.role === 'user') {
-        meta.append(element('span', copy.userLabel));
-      } else {
-        const engineLabel = turn.engine && turn.engine !== 'pantrygo-grounded' && turn.engine !== 'deterministic-grounded'
-          ? `${copy.agentLabel} · ${turn.engine.toUpperCase()} (${turn.model})`
-          : copy.agentLabel;
-        meta.append(element('span', engineLabel));
-        if (typeof turn.latency_ms === 'number') {
-          meta.append(element('span', `${turn.latency_ms} ms`, 'tabular-nums'));
-        }
-      }
+      meta.append(element('span', turn.role === 'user' ? copy.userLabel : copy.agentLabel));
       box.append(meta, element('p', turn.content, 'chat-msg-text'));
-
-      if (Array.isArray(turn.tool_trace) && turn.tool_trace.length) {
-        const trace = element('div', null, 'tool-trace-row');
-        trace.append(element('span', copy.toolTraceLabel, 'card-note'));
-        turn.tool_trace.forEach((tr) => {
-          const cls = tr.status === 'completed' ? 'is-ok' : (tr.status === 'auth_error' ? 'is-err' : 'is-warn');
-          const b = element('span', null, `api-badge ${cls}`);
-          const stLabel = copy.statusLabels[tr.status] || tr.status;
-          b.append(
-            element('span', null, 'api-badge-dot'),
-            element('span', `${tr.tool} · ${stLabel} (${tr.count})`),
-          );
-          trace.append(b);
-        });
-        box.append(trace);
-      }
-
       chatMessagesEl.append(box);
     });
   }
 
   function allMergedRecipes() {
     return [...currentRecipes, ...currentAdditionalRecipes];
+  }
+
+  function recipeTags(rec) {
+    return [rec.category, rec.area, rec.cuisine].filter(Boolean).join(' · ');
   }
 
   function renderAgentRecipesPreview() {
@@ -346,8 +284,10 @@
       const meta = element('div', null, 'recipe-card-meta');
       meta.append(
         element('span', i18n.format(copy.inHomeBadge, { pct }), `match-badge tabular-nums ${pct >= 50 ? 'is-high' : ''}`),
-        element('span', rec.provider || 'TheMealDB', 'card-note'),
       );
+      const tagText = recipeTags(rec);
+      if (tagText) meta.append(element('span', tagText, 'card-note'));
+
       const matchedLen = (rec.matched || []).length;
       const missingLen = (rec.missing || []).length;
       const summary = `${i18n.format(copy.matchedHeading, { n: matchedLen })} · ${i18n.format(copy.missingHeading, { n: missingLen })}`;
@@ -356,8 +296,7 @@
       card.append(top);
 
       const footer = element('div', null, 'recipe-card-footer');
-      const subInfo = [rec.category, rec.area].filter(Boolean).join(' · ') || i18n.format(copy.ingredientsCountLabel, { n: matchedLen + missingLen });
-      footer.append(element('span', subInfo, 'card-note'));
+      footer.append(element('span', i18n.format(copy.ingredientsCountLabel, { n: matchedLen + missingLen }), 'card-note tabular-nums'));
       const openBtn = element('button', copy.toggleStepsShow, 'btn btn-primary btn-sm');
       openBtn.type = 'button';
       openBtn.addEventListener('click', () => {
@@ -426,9 +365,8 @@
       const matched = rec.matched || [];
       const missing = rec.missing || [];
       const topMeta = element('div', null, 'recipe-card-meta');
-      const tags = [rec.provider || 'TheMealDB', rec.category, rec.area].filter(Boolean).join(' · ');
       topMeta.append(
-        element('span', tags, 'kicker'),
+        element('span', recipeTags(rec), 'kicker'),
         element('span', i18n.format(copy.inHomeBadge, { pct }), `match-badge tabular-nums ${pct >= 50 ? 'is-high' : ''}`),
       );
 
@@ -548,7 +486,7 @@
         const img = document.createElement('img');
         img.className = 'product-thumb';
         img.src = imgUrl;
-        img.alt = prod.name || 'Open Food Facts';
+        img.alt = prod.name || 'Producto';
         img.loading = 'lazy';
         top.append(img);
       }
@@ -620,12 +558,8 @@
     nutritionResultsEl.replaceChildren();
     if (!data) return;
 
-    if (data.status === 'auth_error') {
-      nutritionResultsEl.append(element('p', copy.nutritionAuthNote, 'notice-box is-error'));
-      return;
-    }
-    if (data.status === 'not_configured') {
-      nutritionResultsEl.append(element('p', copy.nutritionNotConfigured, 'notice-box'));
+    if (data.status === 'auth_error' || data.status === 'not_configured' || data.status === 'unavailable' || data.status === 'rate_limited') {
+      nutritionResultsEl.append(element('p', copy.nutritionUnavailable, 'notice-box'));
       return;
     }
     if (data.status !== 'completed') {
@@ -691,10 +625,6 @@
       chatHistory.push({
         role: 'assistant',
         content: data.reply || '',
-        engine: data.agent_engine,
-        model: data.model,
-        tool_trace: data.tool_trace || [],
-        latency_ms: data.latency_ms,
       });
       if (Array.isArray(data.recipes) && data.recipes.length) {
         currentRecipes = data.recipes;
@@ -744,7 +674,7 @@
       lastProductsData = data;
       renderProductsResults(data);
     } catch (err) {
-      productsResultsEl.replaceChildren(element('p', err.message, 'notice-box is-error'));
+      productsResultsEl.replaceChildren(element('p', err.message, 'notice-box'));
     } finally {
       productSubmitBtn.disabled = false;
     }
@@ -766,7 +696,7 @@
       lastNutritionData = data;
       renderNutritionResults(data);
     } catch (err) {
-      nutritionResultsEl.replaceChildren(element('p', err.message, 'notice-box is-error'));
+      nutritionResultsEl.replaceChildren(element('p', err.message, 'notice-box'));
     } finally {
       nutritionSubmitBtn.disabled = false;
     }
@@ -781,8 +711,8 @@
     const copy = t();
     document.title = copy.appTitle;
 
-    document.querySelectorAll('.lang-btn').forEach((btn) => {
-      btn.setAttribute('aria-pressed', btn.dataset.lang === currentLang ? 'true' : 'false');
+    document.querySelectorAll('.lang-select').forEach((sel) => {
+      sel.value = currentLang;
     });
     document.querySelectorAll('[data-i18n]').forEach((node) => {
       const key = node.dataset.i18n;
@@ -793,14 +723,8 @@
       if (copy[key]) node.setAttribute('placeholder', copy[key]);
     });
 
-    if (healthSnapshot && healthSnapshot.ok && statusPill) {
-      statusPill.dataset.state = 'ok';
-      statusText.textContent = copy.statusOk;
-    }
-
     renderPromptChips();
     renderPantryUI();
-    renderHealthUI();
     renderConversation();
     renderAgentRecipesPreview();
     renderDetailedRecipes();
@@ -808,9 +732,8 @@
     if (lastNutritionData) renderNutritionResults(lastNutritionData);
   }
 
-  // Event bindings
-  document.querySelectorAll('.lang-btn').forEach((btn) => {
-    btn.addEventListener('click', () => applyLanguage(btn.dataset.lang));
+  document.querySelectorAll('.lang-select').forEach((sel) => {
+    sel.addEventListener('change', (e) => applyLanguage(e.target.value));
   });
 
   document.querySelectorAll('.sidebar-nav-btn, .mobile-nav-btn').forEach((btn) => {
@@ -828,7 +751,6 @@
     sendAgentMessage(val);
   });
 
-  // Real Web Speech API Voice Dictation
   voiceBtn.addEventListener('click', () => {
     const copy = t();
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -873,7 +795,6 @@
     recognition.start();
   });
 
-  // Recipe filters
   document.querySelectorAll('[data-rfilter]').forEach((btn) => {
     btn.addEventListener('click', () => {
       recipeFilter = btn.dataset.rfilter;
@@ -884,7 +805,6 @@
     });
   });
 
-  // Pantry actions
   pantryAddForm.addEventListener('submit', (e) => {
     e.preventDefault();
     const name = pantryAddInput.value.trim();
@@ -921,7 +841,6 @@
     sendAgentMessage(active.join(', '));
   });
 
-  // Scanner & Nutrition actions
   productForm.addEventListener('submit', (e) => {
     e.preventDefault();
     searchProducts(productInput.value);
@@ -946,7 +865,6 @@
     });
   });
 
-  // Real Camera BarcodeDetector
   cameraScanBtn.addEventListener('click', async () => {
     const copy = t();
     if (cameraStream) {
@@ -991,29 +909,8 @@
     }
   });
 
-  async function checkHealth() {
-    const copy = t();
-    try {
-      const resp = await fetch('/api/health', { cache: 'no-store' });
-      if (!resp.ok) throw new Error('Health unavailable');
-      const data = await resp.json();
-      if (data && data.ok) {
-        healthSnapshot = data;
-        statusPill.dataset.state = 'ok';
-        statusText.textContent = copy.statusOk;
-        renderHealthUI();
-        return;
-      }
-      throw new Error('Health not ok');
-    } catch {
-      statusPill.dataset.state = 'warn';
-      statusText.textContent = copy.statusWarn;
-    }
-  }
-
   pantryItems = loadPantry();
   applyLanguage(currentLang);
-  checkHealth();
 
   const initialHash = window.location.hash.replace('#', '');
   if (['agent', 'recipes', 'pantry', 'scanner'].includes(initialHash)) {
