@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from datetime import datetime, timezone
+import importlib.util
 import json
 import os
 import sys
@@ -11,8 +12,27 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from uuid import uuid4
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fetch-agent"))
-from agent import extract_user_text, handle_user_query, is_placeholder_seed  # noqa: E402
+_FETCH_AGENT_DIR = Path(__file__).resolve().parents[1] / "fetch-agent"
+if str(_FETCH_AGENT_DIR) not in sys.path:
+    sys.path.insert(0, str(_FETCH_AGENT_DIR))
+
+
+def _load_fetch_agent_module():
+    mod_name = "_pantrygo_fetch_agent"
+    existing = sys.modules.get(mod_name)
+    if existing is not None:
+        return existing
+    spec = importlib.util.spec_from_file_location(mod_name, _FETCH_AGENT_DIR / "agent.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[mod_name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_fetch_agent = _load_fetch_agent_module()
+extract_user_text = _fetch_agent.extract_user_text
+handle_user_query = _fetch_agent.handle_user_query
+is_placeholder_seed = _fetch_agent.is_placeholder_seed
 from fetch_users_ping import _post_ping  # noqa: E402
 
 try:

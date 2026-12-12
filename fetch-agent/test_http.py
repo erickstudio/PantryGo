@@ -244,6 +244,26 @@ class HttpTests(unittest.TestCase):
             bad_code, _ = agent_api.process_agent_envelope(bad_env.model_dump_json().encode("utf-8"))
         self.assertEqual(bad_code, 400)
 
+    def test_agent_api_loads_safely_as_vercel_module_name_agent(self):
+        import sys
+
+        prev = sys.modules.get("agent")
+        try:
+            spec = importlib.util.spec_from_file_location(
+                "agent",
+                Path(__file__).resolve().parents[1] / "api" / "agent.py",
+            )
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["agent"] = mod
+            spec.loader.exec_module(mod)
+            self.assertTrue(hasattr(mod, "handler"))
+            self.assertTrue(callable(mod.get_agent_status))
+        finally:
+            if prev is None:
+                sys.modules.pop("agent", None)
+            else:
+                sys.modules["agent"] = prev
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
