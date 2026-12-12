@@ -98,6 +98,19 @@ _DESCRIPTION = (
 _AGENTVERSE_REGISTERED = False
 
 
+def _find_env_ci(*names: str) -> str:
+    """Look up environment variables by exact name first, then case-insensitively."""
+    for name in names:
+        val = os.getenv(name, "").strip()
+        if val:
+            return val
+    wanted = {name.upper() for name in names}
+    for key, val in os.environ.items():
+        if key.strip().upper() in wanted and str(val).strip():
+            return str(val).strip()
+    return ""
+
+
 def _resolve_agent_name() -> str:
     raw = os.getenv("AGENT_NAME", "PantryGo").strip() or "PantryGo"
     return "PantryGo" if raw.lower() == "pantrygo" else raw
@@ -106,7 +119,7 @@ def _resolve_agent_name() -> str:
 def _resolve_identity():
     if Identity is None:
         return None
-    seed = (os.getenv("AGENT_SEED") or os.getenv("AGENT_SEED_PHRASE") or "").strip()
+    seed = _find_env_ci("AGENT_SEED", "AGENT_SEED_PHRASE")
     if is_placeholder_seed(seed):
         return None
     return Identity.from_seed(seed, 0)
@@ -115,8 +128,8 @@ def _resolve_identity():
 def register_agent_on_agentverse(*, force: bool = False, register_fn=None) -> dict:
     """Idempotently register this external /api/agent Chat Protocol endpoint on Agentverse."""
     global _AGENTVERSE_REGISTERED
-    seed = (os.getenv("AGENT_SEED") or os.getenv("AGENT_SEED_PHRASE") or "").strip()
-    api_key = (os.getenv("AGENTVERSE_KEY") or os.getenv("AGENTVERSE_API_KEY") or "").strip()
+    seed = _find_env_ci("AGENT_SEED", "AGENT_SEED_PHRASE")
+    api_key = _find_env_ci("AGENTVERSE_KEY", "AGENTVERSE_API_KEY")
     endpoint_url = (os.getenv("AGENT_ENDPOINT") or _DEFAULT_AGENT_ENDPOINT).strip().rstrip("/")
 
     if is_placeholder_seed(seed) or not api_key:
@@ -169,7 +182,7 @@ def get_agent_status(*, attempt_register: bool = False, force_register: bool = F
 
     project_id = (os.getenv("MS_PROJECT_ID") or "pantrygo-143110").strip()
     ingest_key = os.getenv("MS_INGEST_KEY", "").strip()
-    agentverse_key = (os.getenv("AGENTVERSE_KEY") or os.getenv("AGENTVERSE_API_KEY") or "").strip()
+    agentverse_key = _find_env_ci("AGENTVERSE_KEY", "AGENTVERSE_API_KEY")
     endpoint_url = (os.getenv("AGENT_ENDPOINT") or _DEFAULT_AGENT_ENDPOINT).strip().rstrip("/")
     endpoint_ready = (
         identity is not None

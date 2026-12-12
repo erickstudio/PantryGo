@@ -295,6 +295,25 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(captured["endpoint"], "https://pantry-go-ochre.vercel.app/api/agent")
         self.assertTrue(captured["active"])
 
+        captured_ci = {}
+        with patch.dict(
+            os.environ,
+            {
+                "AGENT_SEED": "",
+                "AGENT_SEED_PHRASE": "fixture-agent-seed-pantrygo-9999",
+                "AGENTVERSE_KEY": "",
+                "AGENTVERSE_API_KEY": "",
+                "Agentverse_key": "fixture-mixed-case-key",
+            },
+            clear=False,
+        ):
+            res_ci = agent_api.register_agent_on_agentverse(
+                force=True,
+                register_fn=lambda **kw: captured_ci.update(kw) or True,
+            )
+        self.assertTrue(res_ci["registered"])
+        self.assertEqual(captured_ci["credentials"].agentverse_api_key, "fixture-mixed-case-key")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
