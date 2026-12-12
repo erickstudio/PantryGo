@@ -26,6 +26,8 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-## Recipe data
+## Recipe, product & nutrition data
 
-Recipe data and imagery: [TheMealDB](https://www.themealdb.com/). Recipe records remain subject to their provider's terms; the code license is not a license to redistribute all provider data. No recipe dataset is bundled.
+- Recipe data and imagery: [TheMealDB](https://www.themealdb.com/). Recipe records remain subject to their provider's terms; the code license is not a license to redistribute all provider data. No recipe dataset is bundled.
+- Product and nutritional label data: [Open Food Facts](https://world.openfoodfacts.org/), available under the Open Database License (ODbL).
+- Optional recipe search and nutrition analysis (when configured with a valid server-side `RAPIDAPI_KEY`): [Edamam](https://www.edamam.com/) via RapidAPI, subject to your RapidAPI subscription and Edamam's attribution terms.

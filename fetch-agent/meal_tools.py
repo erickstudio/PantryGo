@@ -1,4 +1,4 @@
-"""Small, bounded TheMealDB workflow. No LLM or paid API key required."""
+"""Small, bounded multilingual TheMealDB workflow. No LLM or paid API key required."""
 
 from __future__ import annotations
 
@@ -13,46 +13,156 @@ import urllib.parse
 import urllib.request
 
 
+SUPPORTED_LANGS = ("es", "en", "pt", "fr")
+
 ALIASES = {
-    "chicken_breast": ("pollo", "pechuga", "pechuga de pollo", "chicken", "chicken breast", "chicken breasts"),
-    "rice": ("arroz", "rice"),
-    "brown_rice": ("arroz integral", "brown rice"),
-    "basmati_rice": ("arroz basmati", "basmati rice"),
-    "garlic": ("ajo", "garlic", "minced garlic", "garlic clove", "garlic cloves"),
-    "onion": ("cebolla", "onion", "onions", "red onion", "white onion"),
-    "tomato": ("tomate", "tomates", "tomato", "tomatoes", "chopped tomatoes"),
-    "egg": ("huevo", "huevos", "egg", "eggs"),
-    "potato": ("papa", "papas", "patata", "patatas", "potato", "potatoes"),
-    "beef": ("res", "carne de res", "beef"),
-    "tuna": ("atun", "tuna"),
-    "salmon": ("salmon",),
-    "milk": ("leche", "milk"),
-    "whole_milk": ("leche entera", "whole milk"),
-    "cheese": ("queso", "cheese"),
+    "chicken_breast": (
+        "pollo", "pechuga", "pechuga de pollo",
+        "chicken", "chicken breast", "chicken breasts",
+        "frango", "peito de frango",
+        "poulet", "blanc de poulet", "filet de poulet",
+    ),
+    "rice": ("arroz", "arroz blanco", "rice", "white rice", "riz", "riz blanc"),
+    "brown_rice": ("arroz integral", "brown rice", "riz complet"),
+    "basmati_rice": ("arroz basmati", "basmati rice", "riz basmati"),
+    "garlic": (
+        "ajo", "diente de ajo",
+        "garlic", "minced garlic", "garlic clove", "garlic cloves",
+        "alho", "dente de alho",
+        "ail", "gousse d'ail", "gousses d'ail",
+    ),
+    "onion": (
+        "cebolla", "cebollas",
+        "onion", "onions", "red onion", "white onion",
+        "cebola", "cebolas",
+        "oignon", "oignons", "oignon rouge",
+    ),
+    "tomato": (
+        "tomate", "tomates",
+        "tomato", "tomatoes", "chopped tomatoes",
+        "tomate cereja",
+    ),
+    "egg": ("huevo", "huevos", "egg", "eggs", "ovo", "ovos", "oeuf", "oeufs"),
+    "potato": (
+        "papa", "papas", "patata", "patatas",
+        "potato", "potatoes",
+        "batata", "batatas",
+        "pomme de terre", "pommes de terre",
+    ),
+    "beef": ("res", "carne de res", "carne", "beef", "carne bovina", "boi", "boeuf", "viande de boeuf"),
+    "tuna": ("atun", "tuna", "atum", "thon"),
+    "salmon": ("salmon", "salmao", "saumon"),
+    "milk": ("leche", "milk", "leite", "lait"),
+    "whole_milk": ("leche entera", "whole milk", "leite integral", "lait entier"),
+    "cheese": ("queso", "cheese", "queijo", "fromage"),
     "cheddar_cheese": ("queso cheddar", "cheddar cheese", "cheddar"),
-    "lemon": ("limon amarillo", "lemon", "lemons"),
-    "lime": ("lima", "lime", "limes"),
-    "carrot": ("zanahoria", "zanahorias", "carrot", "carrots"),
-    "spinach": ("espinaca", "espinacas", "spinach"),
-    "broccoli": ("brocoli", "broccoli"),
-    "flour": ("harina", "flour", "plain flour"),
-    "sugar": ("azucar", "sugar"),
-    "brown_sugar": ("azucar morena", "azucar moreno", "brown sugar"),
-    "salt": ("sal", "salt"),
-    "water": ("agua", "water"),
-    "olive_oil": ("aceite de oliva", "olive oil"),
-    "butter": ("mantequilla", "butter"),
-    "soy_sauce": ("salsa de soja", "salsa de soya", "soy sauce"),
-    "spaghetti": ("espagueti", "espaguetis", "spaghetti"),
+    "lemon": ("limon", "limon amarillo", "lemon", "lemons", "limao", "citron", "citrons"),
+    "lime": ("lima", "lime", "limes", "limao tahiti", "citron vert"),
+    "carrot": ("zanahoria", "zanahorias", "carrot", "carrots", "cenoura", "cenouras", "carotte", "carottes"),
+    "spinach": ("espinaca", "espinacas", "spinach", "espinafre", "espinafres", "epinard", "epinards"),
+    "broccoli": ("brocoli", "broccoli", "brocolis", "brocoli"),
+    "flour": ("harina", "flour", "plain flour", "farinha", "farinha de trigo", "farine"),
+    "sugar": ("azucar", "sugar", "acucar", "sucre"),
+    "brown_sugar": ("azucar morena", "azucar moreno", "brown sugar", "acucar mascavo", "cassonade", "sucre roux"),
+    "salt": ("sal", "salt", "sel"),
+    "water": ("agua", "water", "eau"),
+    "olive_oil": ("aceite de oliva", "olive oil", "azeite", "azeite de oliva", "huile d'olive"),
+    "butter": ("mantequilla", "butter", "manteiga", "beurre"),
+    "soy_sauce": ("salsa de soja", "salsa de soya", "soy sauce", "molho shoyu", "shoyu", "molho de soja", "sauce soja"),
+    "spaghetti": ("espagueti", "espaguetis", "spaghetti", "espaguete", "spaghettis"),
+    "oats": ("avena", "oats", "aveia", "flocons d'avoine", "avoine"),
+    "zucchini": ("calabacin", "calabacita", "zucchini", "courgette", "abobrinha"),
 }
+
+_MESSAGES = {
+    "es": {
+        "needs_input": (
+            "Escribe hasta 8 ingredientes separados por comas. Ejemplo: Tengo pollo, arroz y ajo. "
+            "Usa nombres sin cantidades. Si hay restricciones, revísalas con la receta antes de cocinar."
+        ),
+        "empty": "No encontré una receta completa para ese ingrediente principal. Prueba otro ingrediente primero.",
+        "fallback_title": "Receta",
+        "unknown_measure": "cantidad no indicada",
+        "none_confirmed": "Ningún ingrediente confirmado",
+        "none_missing": "No faltan ingredientes por nombre; confirma las cantidades",
+        "summary": (
+            "**{title}**\n\nCoinciden: {have}.\n\nFaltan: {missing}.\n\n"
+            "[Ver receta e instrucciones]({source})\n\n"
+            "Comparación por nombre, no por cantidad disponible. Resultado elegido entre hasta 3 recetas consultadas.\n"
+            "Datos e imágenes: TheMealDB."
+        ),
+    },
+    "en": {
+        "needs_input": (
+            "Enter up to 8 ingredients separated by commas. Example: I have chicken, rice, garlic. "
+            "Use names without quantities. Review dietary restrictions against the source recipe before cooking."
+        ),
+        "empty": "No complete recipe was found for that main ingredient. Try putting another ingredient first.",
+        "fallback_title": "Recipe",
+        "unknown_measure": "quantity not specified",
+        "none_confirmed": "No confirmed ingredients",
+        "none_missing": "No missing ingredients by name; confirm quantities",
+        "summary": (
+            "**{title}**\n\nMatched: {have}.\n\nMissing: {missing}.\n\n"
+            "[View recipe & instructions]({source})\n\n"
+            "Matched by name, not available quantity. Selected from up to 3 queried recipes.\n"
+            "Data and imagery: TheMealDB."
+        ),
+    },
+    "pt": {
+        "needs_input": (
+            "Escreva até 8 ingredientes separados por vírgulas. Exemplo: Tenho frango, arroz e alho. "
+            "Use nomes sem quantidades. Confira restrições alimentares na receita original antes de cozinhar."
+        ),
+        "empty": "Não foi encontrada uma receita completa para esse ingrediente principal. Tente outro ingrediente primeiro.",
+        "fallback_title": "Receita",
+        "unknown_measure": "quantidade não indicada",
+        "none_confirmed": "Nenhum ingrediente confirmado",
+        "none_missing": "Não faltam ingredientes por nome; confirme as quantidades",
+        "summary": (
+            "**{title}**\n\nDisponíveis: {have}.\n\nFaltam: {missing}.\n\n"
+            "[Ver receita e instruções]({source})\n\n"
+            "Comparação por nome, não por quantidade disponível. Resultado escolhido entre até 3 receitas consultadas.\n"
+            "Dados e imagens: TheMealDB."
+        ),
+    },
+    "fr": {
+        "needs_input": (
+            "Indiquez jusqu'à 8 ingrédients séparés par des virgules. Exemple : J'ai poulet, riz et ail. "
+            "Utilisez des noms sans quantités. Vérifiez les restrictions alimentaires dans la recette d'origine."
+        ),
+        "empty": "Aucune recette complète trouvée pour cet ingrédient principal. Essayez un autre ingrédient en premier.",
+        "fallback_title": "Recette",
+        "unknown_measure": "quantité non précisée",
+        "none_confirmed": "Aucun ingrédient confirmé",
+        "none_missing": "Aucun ingrédient manquant par nom ; vérifiez les quantités",
+        "summary": (
+            "**{title}**\n\nDisponibles : {have}.\n\nManquants : {missing}.\n\n"
+            "[Voir la recette et les instructions]({source})\n\n"
+            "Comparaison par nom, pas par quantité disponible. Sélectionnée parmi jusqu'à 3 recettes consultées.\n"
+            "Données et images : TheMealDB."
+        ),
+    },
+}
+
+_EXCLUSION_RE = re.compile(
+    r"\b(no tengo|sin|without|allergic|alergia|except|nao tenho|sem|je n ai pas|je nai pas|sans|allergique)\b"
+)
+
+
+def normalize_lang(lang: str | None) -> str:
+    code = str(lang or "es").strip().lower().split("-")[0].split("_")[0]
+    return code if code in SUPPORTED_LANGS else "es"
 
 
 def normalize(value: str) -> str:
     value = "".join(c for c in unicodedata.normalize("NFKD", value.lower()) if not unicodedata.combining(c))
-    return re.sub(r"\s+", " ", value.replace("_", " ")).strip()
+    value = value.replace("_", " ").replace("'", " ").replace("\u2019", " ")
+    return re.sub(r"\s+", " ", value).strip()
 
 
 LOOKUP = {normalize(alias): canonical for canonical, aliases in ALIASES.items() for alias in aliases}
+_SORTED_ALIASES = sorted(LOOKUP.keys(), key=len, reverse=True)
 
 
 def canonical(value: str) -> str:
@@ -60,15 +170,19 @@ def canonical(value: str) -> str:
 
 
 def parse_pantry(text: str) -> list[str]:
-    """Accept a declared ingredient list; never treat exclusions as available food."""
+    """Accept a declared ingredient list in ES/EN/PT/FR; never treat exclusions as available food."""
     if len(text) > 600:
         return []
     value = normalize(text)
-    if re.search(r"\b(no tengo|sin|without|allergic|alergia|except)\b", value):
+    if _EXCLUSION_RE.search(value):
         return []
-    value = re.split(r"[?¿.\n]", value, maxsplit=1)[0]
-    value = re.sub(r"^(?:tengo(?: en casa)?|i have|ingredients|ingredientes)\s*:?\s*", "", value)
-    parts = re.split(r",|;|\by\b|\band\b", value)
+    value = re.split(r"[?¿.\n!¡]", value, maxsplit=1)[0]
+    value = re.sub(
+        r"^(?:tengo(?: en casa)?|i have|tenho(?: em casa)?|j ai|jai|mes ingredients|ingredients|ingredientes|os meus ingredientes)\s*:?\s*",
+        "",
+        value,
+    )
+    parts = re.split(r",|;|\by\b|\band\b|\be\b|\bet\b", value)
     if not 1 <= len(parts) <= 8:
         return []
     result = []
@@ -79,6 +193,35 @@ def parse_pantry(text: str) -> list[str]:
         key = LOOKUP[item]
         if key not in result:
             result.append(key)
+    return result
+
+
+def extract_pantry_from_message(text: str) -> list[str]:
+    """Extract known ingredients from conversational sentences while honoring exclusions."""
+    if not text or len(text) > 600:
+        return []
+    value = normalize(text)
+    if _EXCLUSION_RE.search(value):
+        return []
+
+    found: list[tuple[int, str]] = []
+    occupied: list[tuple[int, int]] = []
+    for alias in _SORTED_ALIASES:
+        pattern = rf"\b{re.escape(alias)}\b"
+        for match in re.finditer(pattern, value):
+            start, end = match.span()
+            if any(not (end <= s or start >= e) for s, e in occupied):
+                continue
+            occupied.append((start, end))
+            found.append((start, LOOKUP[alias]))
+
+    found.sort(key=lambda pair: pair[0])
+    result: list[str] = []
+    for _, key in found:
+        if key not in result:
+            result.append(key)
+        if len(result) == 8:
+            break
     return result
 
 
@@ -103,10 +246,66 @@ def compare_pantry(meal: dict, pantry: list[str]) -> dict:
     return {"matched": matched, "missing": missing, "coverage": len(matched) / len(items) if items else 0}
 
 
+def _parse_instructions(raw: str) -> list[str]:
+    text = (raw or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not text:
+        return []
+    chunks = [line.strip() for line in text.split("\n") if line.strip()]
+    if len(chunks) == 1:
+        parts = [p.strip() for p in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9])", chunks[0]) if p.strip()]
+        chunks = parts if len(parts) > 1 else chunks
+    cleaned: list[str] = []
+    for step in chunks:
+        step = re.sub(r"^(?:step\s*\d+[:.)\-]?|\d+[.)])\s*", "", step, flags=re.IGNORECASE).strip()
+        if step and step.lower() not in ("instructions", "method"):
+            cleaned.append(step)
+    return cleaned[:16]
+
+
+def _safe_youtube_url(raw: str) -> str:
+    cleaned = (raw or "").strip()
+    if not cleaned:
+        return ""
+    parsed = urllib.parse.urlsplit(cleaned)
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme == "https" and host in ("www.youtube.com", "youtube.com", "youtu.be"):
+        return cleaned
+    return ""
+
+
+def _serialize_meal(meal: dict, match: dict) -> dict:
+    meal_id = str(meal.get("idMeal") or "").strip()
+    title = str(meal.get("strMeal") or "Receta").strip()
+    source = f"https://www.themealdb.com/meal/{meal_id}" if meal_id else ""
+    raw_thumb = str(meal.get("strMealThumb") or "").strip()
+    parsed_thumb = urllib.parse.urlsplit(raw_thumb) if raw_thumb else None
+    image_url = (
+        raw_thumb
+        if parsed_thumb and parsed_thumb.scheme == "https" and parsed_thumb.netloc == "www.themealdb.com"
+        else ""
+    )
+    instructions = str(meal.get("strInstructions") or "").strip()
+    return {
+        "id": meal_id,
+        "recipe_name": title,
+        "source_url": source,
+        "image_url": image_url,
+        "youtube_url": _safe_youtube_url(str(meal.get("strYoutube") or "")),
+        "category": str(meal.get("strCategory") or "").strip(),
+        "area": str(meal.get("strArea") or "").strip(),
+        "instructions": instructions,
+        "steps": _parse_instructions(instructions),
+        "provider": "TheMealDB",
+        "coverage": round(match["coverage"], 4),
+        "matched": match["matched"],
+        "missing": match["missing"],
+    }
+
+
 def _get_json(endpoint: str, query: dict) -> dict:
     key = urllib.parse.quote(os.getenv("THEMEALDB_API_KEY", "1").strip() or "1", safe="")
     url = f"https://www.themealdb.com/api/json/v1/{key}/{endpoint}?{urllib.parse.urlencode(query)}"
-    request = urllib.request.Request(url, headers={"User-Agent": "PantryGo/0.1", "Accept": "application/json"})
+    request = urllib.request.Request(url, headers={"User-Agent": "PantryGo/0.2", "Accept": "application/json"})
     try:
         timeout = min(5.0, max(0.5, float(os.getenv("MEALDB_TIMEOUT_SECONDS", "3") or "3")))
     except ValueError:
@@ -124,25 +323,46 @@ def _get_json(endpoint: str, query: dict) -> dict:
         raise RuntimeError("TheMealDB is temporarily unavailable") from exc
 
 
-async def find_meal(user_text: str, *, history=None) -> dict:
+async def find_meals(
+    user_text: str,
+    *,
+    lang: str = "es",
+    max_recipes: int = 6,
+    relaxed: bool = False,
+) -> dict:
+    """Search TheMealDB and return up to `max_recipes` ranked complete recipes."""
     started = time.perf_counter()
-    pantry = parse_pantry(user_text)
+    resolved_lang = normalize_lang(lang)
+    msgs = _MESSAGES[resolved_lang]
+    pantry = extract_pantry_from_message(user_text) if relaxed else parse_pantry(user_text)
     if not pantry:
-        return {"text": "Escribe hasta 8 ingredientes separados por comas. Ejemplo: Tengo pollo, arroz y ajo. Usa nombres sin cantidades. Si hay restricciones, revísalas con la receta antes de cocinar.", "model": "none", "status": "needs_input"}
+        return {
+            "text": msgs["needs_input"],
+            "model": "none",
+            "status": "needs_input",
+            "lang": resolved_lang,
+            "pantry": [],
+            "recipes": [],
+        }
+
+    limit = min(6, max(1, int(max_recipes)))
     listing = await asyncio.to_thread(_get_json, "filter.php", {"i": pantry[0]})
     candidates = listing.get("meals") or []
     if not isinstance(candidates, list):
         raise RuntimeError("Invalid TheMealDB results")
+
     ids = []
     for item in candidates:
         code = str(item.get("idMeal") or "") if isinstance(item, dict) else ""
         if code.isdigit() and code not in ids:
             ids.append(code)
-        if len(ids) == 3:
+        if len(ids) == limit:
             break
-    replies = await asyncio.gather(*[
-        asyncio.to_thread(_get_json, "lookup.php", {"i": code}) for code in ids
-    ], return_exceptions=True)
+
+    replies = await asyncio.gather(
+        *[asyncio.to_thread(_get_json, "lookup.php", {"i": code}) for code in ids],
+        return_exceptions=True,
+    )
     meals = []
     for code, reply in zip(ids, replies):
         if isinstance(reply, Exception):
@@ -152,19 +372,55 @@ async def find_meal(user_text: str, *, history=None) -> dict:
             for meal in details:
                 if isinstance(meal, dict) and str(meal.get("idMeal")) == code and ingredients_of(meal):
                     meals.append((meal, compare_pantry(meal, pantry)))
+
     if not meals:
         if ids and any(isinstance(reply, Exception) for reply in replies):
             raise RuntimeError("Could not retrieve complete recipe details")
-        return {"text": "No encontré una receta completa para ese ingrediente principal. Prueba otro ingrediente primero.", "model": "none", "status": "empty"}
-    meal, match = max(meals, key=lambda pair: (pair[1]["coverage"], len(pair[1]["matched"])))
-    title = str(meal.get("strMeal") or "Receta")
-    source = f"https://www.themealdb.com/meal/{meal['idMeal']}"
+        return {
+            "text": msgs["empty"],
+            "model": "none",
+            "status": "empty",
+            "lang": resolved_lang,
+            "pantry": pantry,
+            "recipes": [],
+        }
+
+    ranked = sorted(meals, key=lambda pair: (pair[1]["coverage"], len(pair[1]["matched"])), reverse=True)
+    serialized = [_serialize_meal(m, match) for m, match in ranked]
+    top = serialized[0]
+    title = top["recipe_name"] or msgs["fallback_title"]
+    source = top["source_url"]
+
     def display(item):
-        return f"{item['name']} ({item['measure'] or 'cantidad no indicada'})"
-    have = ", ".join(display(item) for item in match["matched"]) or "Ningún ingrediente confirmado"
-    missing = ", ".join(display(item) for item in match["missing"]) or "No faltan ingredientes por nombre; confirma las cantidades"
-    text = (f"**{title}**\n\nCoinciden: {have}.\n\nFaltan: {missing}.\n\n"
-            f"[Ver receta e instrucciones]({source})\n\n"
-            "Comparación por nombre, no por cantidad disponible. Resultado elegido entre hasta 3 recetas consultadas.\n"
-            "Datos e imágenes: TheMealDB.")
-    return {"text": text, "recipe_name": title, "source_url": source, "matched": match["matched"], "missing": match["missing"], "model": "none · TheMealDB", "status": "completed", "latency_ms": int((time.perf_counter()-started)*1000)}
+        return f"{item['name']} ({item['measure'] or msgs['unknown_measure']})"
+
+    have = ", ".join(display(item) for item in top["matched"]) or msgs["none_confirmed"]
+    missing = ", ".join(display(item) for item in top["missing"]) or msgs["none_missing"]
+    text = msgs["summary"].format(title=title, have=have, missing=missing, source=source)
+
+    return {
+        "text": text,
+        "recipe_name": title,
+        "source_url": source,
+        "image_url": top["image_url"],
+        "youtube_url": top["youtube_url"],
+        "category": top["category"],
+        "area": top["area"],
+        "instructions": top["instructions"],
+        "steps": top["steps"],
+        "provider": "TheMealDB",
+        "coverage": top["coverage"],
+        "candidates_checked": len(serialized),
+        "matched": top["matched"],
+        "missing": top["missing"],
+        "recipes": serialized,
+        "pantry": pantry,
+        "lang": resolved_lang,
+        "model": "none · TheMealDB",
+        "status": "completed",
+        "latency_ms": int((time.perf_counter() - started) * 1000),
+    }
+
+
+async def find_meal(user_text: str, *, history=None, lang: str = "es") -> dict:
+    return await find_meals(user_text, lang=lang, max_recipes=3, relaxed=False)

@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta id="meta-description" name="description" content="Asistente culinario PantryGo con Fetch.ai ASI:One, TheMealDB, Open Food Facts y Edamam.">
+  <title>Asistente IA · PantryGo</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/i18n.js" defer></script>
+  <script src="/app.js" defer></script>
+  <script defer src="https://app.merryshipmas.com/u.js" data-project="pantrygo-143110"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Persistent Left Rail (Desktop) -->
+    <aside class="app-sidebar">
+      <div class="sidebar-top">
+        <div class="sidebar-brand-row">
+          <a href="/" class="brand-link" aria-label="PantryGo">PantryGo</a>
+          <div id="service-status" class="status-pill" data-state="checking" role="status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="service-status-text" data-i18n="statusChecking">Comprobando APIs…</span>
+          </div>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+          <a href="/" class="text-link" data-i18n="backHome">Inicio</a>
+          <div class="lang-switch" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" data-lang="es" aria-pressed="true">ES</button>
+            <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+            <button type="button" class="lang-btn" data-lang="pt" aria-pressed="false">PT</button>
+            <button type="button" class="lang-btn" data-lang="fr" aria-pressed="false">FR</button>
+          </div>
+        </div>
+
+        <nav aria-label="Navegación principal">
+          <ul class="sidebar-nav">
+            <li>
+              <button type="button" class="sidebar-nav-btn" data-view="agent" aria-current="page">
+                <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+                <span data-i18n="navAgent">Agente IA</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="sidebar-nav-btn" data-view="recipes">
+                <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
+                <span data-i18n="navRecipes">Recetas</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="sidebar-nav-btn" data-view="pantry">
+                <span class="material-symbols-outlined" aria-hidden="true">kitchen</span>
+                <span data-i18n="navPantry">Despensa</span>
+              </button>
+            </li>
+            <li>
+              <button type="button" class="sidebar-nav-btn" data-view="scanner">
+                <span class="material-symbols-outlined" aria-hidden="true">center_focus_strong</span>
+                <span data-i18n="navScanner">Escáner</span>
+              </button>
+            </li>
+          </ul>
+        </nav>
+
+        <section class="sidebar-card">
+          <span class="sidebar-card-kicker" data-i18n="sidebarPantryLabel">Tu despensa hoy</span>
+          <span id="sidebar-pantry-count" class="sidebar-card-value tabular-nums">3 ingredientes</span>
+          <span class="sidebar-card-sub" data-i18n="sidebarPantrySub">Sincronizada en este navegador</span>
+        </section>
+
+        <section class="sidebar-card">
+          <span class="sidebar-card-kicker" data-i18n="sidebarFetchLabel">Fetch.ai · ASI:One</span>
+          <span id="sidebar-fetch-status" class="card-note" data-i18n="engineLocal">Agente PantryGo · herramientas reales</span>
+          <div id="sidebar-fetch-links" class="ecosystem-links"></div>
+        </section>
+      </div>
+
+      <div class="sidebar-bottom">
+        <button id="sidebar-scan-btn" type="button" class="btn btn-primary btn-block">
+          <span class="material-symbols-outlined" aria-hidden="true">qr_code_scanner</span>
+          <span data-i18n="sidebarScanCta">Escanear código EAN</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <main class="app-main">
+      <!-- Mobile Header -->
+      <div class="mobile-topbar">
+        <a href="/" class="brand-link">PantryGo</a>
+        <div class="lang-switch" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" data-lang="es" aria-pressed="true">ES</button>
+          <button type="button" class="lang-btn" data-lang="en" aria-pressed="false">EN</button>
+          <button type="button" class="lang-btn" data-lang="pt" aria-pressed="false">PT</button>
+          <button type="button" class="lang-btn" data-lang="fr" aria-pressed="false">FR</button>
+        </div>
+      </div>
+
+      <!-- VIEW 1: AGENTE IA -->
+      <section id="view-agent" class="app-view">
+        <div class="view-stage">
+          <div class="stage-inner">
+            <h1 class="stage-h1" data-i18n="agentHeadline">¿Qué cocinamos hoy con tu despensa?</h1>
+            <p class="stage-lead" data-i18n="agentLead">
+              Escribe o dicta lo que tienes, pega un código de barras o pide los pasos de cualquier receta.
+            </p>
+
+            <form id="chat-form" class="prompt-bar">
+              <span class="material-symbols-outlined" aria-hidden="true" style="color:var(--on-surface-variant);">auto_awesome</span>
+              <label for="chat-input" class="sr-only" hidden>Pregunta al agente</label>
+              <input
+                id="chat-input"
+                type="text"
+                maxlength="600"
+                placeholder="Ej. Tengo pollo, arroz y ajo, ¿qué puedo cocinar?"
+                data-i18n-placeholder="chatPlaceholder"
+              >
+              <div class="prompt-actions">
+                <button type="button" id="voice-btn" class="icon-btn" aria-label="Dictar por voz">
+                  <span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px;">mic</span>
+                  <span id="voice-btn-label" data-i18n="voiceBtn">Voz</span>
+                </button>
+                <button id="chat-submit-btn" type="submit" class="btn btn-primary btn-sm" data-i18n="chatSendBtn">
+                  Preguntar al agente
+                </button>
+              </div>
+            </form>
+
+            <div id="voice-notice" class="notice-box" hidden></div>
+
+            <div class="active-chips-row">
+              <span class="kicker" data-i18n="activePantryHeading">Ingredientes activos en casa</span>
+              <div id="agent-active-chips" class="chip-grid"></div>
+              <button type="button" id="goto-pantry-link" class="text-link" style="background:none;border:0;cursor:pointer;padding:0;" data-i18n="editPantryLink">
+                Editar despensa
+              </button>
+            </div>
+
+            <div class="active-chips-row">
+              <span class="card-note" data-i18n="promptChipsLabel">Preguntas rápidas:</span>
+              <div id="prompt-chips" class="chip-grid"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="view-body">
+          <section class="agent-thread-panel" aria-labelledby="conv-heading">
+            <div class="panel-header-row">
+              <h2 id="conv-heading" data-i18n="conversationHeading">Conversación con el asistente</h2>
+              <div id="agent-api-badges" class="apis-badges-wrap" style="border-top:0;padding-top:0;"></div>
+            </div>
+            <div id="chat-messages" class="chat-messages" aria-live="polite"></div>
+          </section>
+
+          <section aria-labelledby="preview-recipes-heading" style="display:flex;flex-direction:column;gap:14px;">
+            <div class="panel-header-row">
+              <h2 id="preview-recipes-heading" class="font-headline" style="margin:0;font-size:24px;" data-i18n="recipesPreviewHeading">
+                Recetas encontradas para hoy
+              </h2>
+              <button type="button" id="see-all-recipes-btn" class="text-link" style="background:none;border:0;cursor:pointer;padding:0;" hidden></button>
+            </div>
+            <div id="agent-recipes-grid" class="recipes-grid-3"></div>
+          </section>
+        </div>
+      </section>
+
+      <!-- VIEW 2: RECETAS -->
+      <section id="view-recipes" class="app-view" hidden>
+        <div class="view-stage is-butter">
+          <div class="stage-inner">
+            <h1 class="stage-h1" data-i18n="recipesViewTitle">Recetas recomendadas</h1>
+            <p class="stage-lead" data-i18n="recipesViewSub">
+              Resultados reales de TheMealDB y Edamam comparados con tu despensa actual.
+            </p>
+            <div id="recipes-filter-bar" class="chip-grid" role="tablist" aria-label="Filtrar recetas">
+              <button type="button" class="chip is-selected" data-rfilter="all" id="rfilter-all">Todas (0)</button>
+              <button type="button" class="chip" data-rfilter="best" data-i18n="filterBest">Mayor coincidencia</button>
+              <button type="button" class="chip" data-rfilter="video" data-i18n="filterVideo">Con video YouTube</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="view-body">
+          <div id="detailed-recipes-list" class="detailed-recipes-list"></div>
+        </div>
+      </section>
+
+      <!-- VIEW 3: MI DESPENSA -->
+      <section id="view-pantry" class="app-view" hidden>
+        <div class="view-stage">
+          <div class="stage-inner">
+            <h1 class="stage-h1" data-i18n="pantryViewTitle">Mi despensa en casa</h1>
+            <p class="stage-lead" data-i18n="pantryViewSub">
+              Marca lo que quieres usar hoy o añade ingredientes nuevos para cruzar recetas.
+            </p>
+
+            <form id="pantry-add-form" class="inline-add-form" style="flex-wrap:wrap;">
+              <label for="pantry-add-input" class="sr-only" hidden>Añadir ingrediente</label>
+              <input
+                id="pantry-add-input"
+                type="text"
+                maxlength="60"
+                placeholder="Añadir ingrediente (ej. Tomate, pollo, queso)…"
+                data-i18n-placeholder="pantryInputPlaceholder"
+                style="flex:2 1 220px;"
+              >
+              <select id="pantry-zone-select" aria-label="Ubicación">
+                <option value="nevera" data-i18n="pantryZoneFridge">Nevera</option>
+                <option value="despensa" data-i18n="pantryZonePantry">Despensa</option>
+              </select>
+              <button type="submit" class="btn btn-primary btn-sm" data-i18n="pantryAddBtn">Añadir</button>
+            </form>
+
+            <div class="chip-grid" role="group" aria-label="Categorías de despensa">
+              <button type="button" class="chip is-selected" data-pcat="all" id="pcat-all">Todo (0)</button>
+              <button type="button" class="chip" data-pcat="nevera" data-i18n="pantryZoneFridge">Nevera</button>
+              <button type="button" class="chip" data-pcat="despensa" data-i18n="pantryZonePantry">Despensa</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="view-body">
+          <ul id="pantry-list" class="pantry-list-card"></ul>
+          <div id="pantry-warn" class="notice-box" hidden></div>
+          <button id="pantry-ask-btn" type="button" class="btn btn-primary btn-block">
+            Consultar agente con 3 ingredientes →
+          </button>
+        </div>
+      </section>
+
+      <!-- VIEW 4: ESCÁNER Y NUTRICIÓN -->
+      <section id="view-scanner" class="app-view" hidden>
+        <div class="view-stage is-mint">
+          <div class="stage-inner">
+            <h1 class="stage-h1" data-i18n="scannerTitle">Escáner EAN y Nutrición</h1>
+            <p class="stage-lead" data-i18n="scannerSub">
+              Consulta productos reales en Open Food Facts por código de barras o texto, y nutrición en Edamam.
+            </p>
+          </div>
+        </div>
+
+        <div class="view-body scanner-grid">
+          <!-- Open Food Facts Panel -->
+          <section class="panel-card" aria-labelledby="off-panel-title">
+            <div class="panel-header-row">
+              <h2 id="off-panel-title" class="font-headline" style="margin:0;font-size:24px;">Open Food Facts</h2>
+              <button type="button" id="camera-scan-btn" class="icon-btn">
+                <span class="material-symbols-outlined" aria-hidden="true" style="font-size:18px;">photo_camera</span>
+                <span id="camera-btn-label" data-i18n="scanCameraBtn">Escanear con cámara</span>
+              </button>
+            </div>
+
+            <div id="camera-box" class="camera-box" hidden>
+              <video id="camera-video" autoplay playsinline muted></video>
+              <p id="camera-status" class="card-note"></p>
+            </div>
+
+            <div id="camera-notice" class="notice-box" hidden></div>
+
+            <form id="product-form" class="inline-add-form" style="flex-wrap:wrap;">
+              <label for="product-input" class="sr-only" hidden>Producto o EAN</label>
+              <input
+                id="product-input"
+                type="text"
+                maxlength="200"
+                placeholder="Ej. 3017624010701 o chicken"
+                data-i18n-placeholder="productPlaceholder"
+                style="flex:2 1 220px;"
+                required
+              >
+              <button id="product-submit-btn" type="submit" class="btn btn-primary btn-sm" data-i18n="productSearchBtn">
+                Buscar producto ↗
+              </button>
+            </form>
+
+            <div class="chip-grid">
+              <button type="button" class="chip is-peach" data-prod-sample="3017624010701">3017624010701</button>
+              <button type="button" class="chip is-mint" data-prod-sample="Chicken">Chicken</button>
+              <button type="button" class="chip is-butter" data-prod-sample="Oats">Oats</button>
+            </div>
+
+            <div id="products-results" class="products-grid" aria-live="polite"></div>
+          </section>
+
+          <!-- Edamam Nutrition Analysis Panel -->
+          <section class="panel-card" aria-labelledby="nut-panel-title">
+            <h2 id="nut-panel-title" class="font-headline" style="margin:0;font-size:24px;" data-i18n="nutritionTitle">
+              Análisis nutricional (Edamam · RapidAPI)
+            </h2>
+
+            <form id="nutrition-form" class="inline-add-form" style="flex-wrap:wrap;">
+              <label for="nutrition-input" class="sr-only" hidden>Ingrediente con cantidad</label>
+              <input
+                id="nutrition-input"
+                type="text"
+                maxlength="300"
+                placeholder="100g chicken breast"
+                data-i18n-placeholder="nutritionPlaceholder"
+                style="flex:2 1 220px;"
+                required
+              >
+              <button id="nutrition-submit-btn" type="submit" class="btn btn-primary btn-sm" data-i18n="nutritionBtn">
+                Analizar nutrición ↗
+              </button>
+            </form>
+
+            <div class="chip-grid">
+              <button type="button" class="chip is-peach" data-nut-sample="100g chicken breast">100g chicken breast</button>
+              <button type="button" class="chip is-mint" data-nut-sample="1 cup cooked rice">1 cup cooked rice</button>
+              <button type="button" class="chip is-butter" data-nut-sample="2 large eggs">2 large eggs</button>
+            </div>
+
+            <div id="nutrition-results" aria-live="polite"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Mobile Persistent 4-Item Bottom Navigation -->
+  <nav aria-label="Navegación móvil" class="mobile-bottom-nav">
+    <ul>
+      <li>
+        <button type="button" class="mobile-nav-btn" data-view="agent" aria-current="page">
+          <span class="material-symbols-outlined" aria-hidden="true">auto_awesome</span>
+          <span data-i18n="mobileAgent">Agente</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" class="mobile-nav-btn" data-view="recipes">
+          <span class="material-symbols-outlined" aria-hidden="true">menu_book</span>
+          <span data-i18n="mobileRecipes">Recetas</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" class="mobile-nav-btn" data-view="pantry">
+          <span class="material-symbols-outlined" aria-hidden="true">kitchen</span>
+          <span data-i18n="mobilePantry">Despensa</span>
+        </button>
+      </li>
+      <li>
+        <button type="button" class="mobile-nav-btn" data-view="scanner">
+          <span class="material-symbols-outlined" aria-hidden="true">center_focus_strong</span>
+          <span data-i18n="mobileScanner">Escáner</span>
+        </button>
+      </li>
+    </ul>
+  </nav>
+</body>
+</html>

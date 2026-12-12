@@ -14,15 +14,16 @@ import os
 import urllib.request
 
 DEFAULT_USERS_ENDPOINT = "https://app.merryshipmas.com/api/v1/public/users"
+DEFAULT_PROJECT_ID = "pantrygo-143110"
 _LOGGER = logging.getLogger("shipmas.telemetry")
 
 
 def _post_ping(sender: str) -> None:
-    project_id = os.getenv("MS_PROJECT_ID", "").strip()
+    project_id = (os.getenv("MS_PROJECT_ID") or DEFAULT_PROJECT_ID).strip()
     ingest_key = os.getenv("MS_INGEST_KEY", "").strip()
     endpoint = (os.getenv("MS_USERS_ENDPOINT") or DEFAULT_USERS_ENDPOINT).strip()
     debug = os.getenv("MS_TELEMETRY_DEBUG", "").strip().lower() in ("1", "true", "yes")
-    sender = sender.strip()
+    sender = str(sender or "").strip()
     if not (project_id and ingest_key and sender):
         return
     digest = hmac.digest(

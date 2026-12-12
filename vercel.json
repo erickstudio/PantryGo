@@ -5,7 +5,7 @@
   "functions": {
     "api/*.py": {
       "maxDuration": 20,
-      "excludeFiles": "{.venv/**,**/.env,**/test_*.py,docs/**}"
+      "excludeFiles": "{.venv/**,**/.env,**/.env.*,**/test_*.py,docs/**,diseno/**,local/**}"
     }
   }
 }

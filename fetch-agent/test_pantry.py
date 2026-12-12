@@ -1,14 +1,19 @@
 """Offline tests: never contact providers or the event's real user counter."""
 
 import asyncio
+import io
 import json
 import os
 import unittest
+import urllib.error
 from unittest.mock import patch
 
 import agent
+import culinary_agent
 import fetch_users_ping
+import llm_client
 import meal_tools
+import providers
 
 
 MEAL = {"idMeal": "90001", "strMeal": "Fixture chicken and rice", "strIngredient1": "chicken breasts", "strMeasure1": "2", "strIngredient2": "rice", "strMeasure2": "1 cup", "strIngredient3": "garlic", "strMeasure3": "", "strIngredient4": "onion", "strMeasure4": "1"}
@@ -88,6 +93,284 @@ class PantryTests(unittest.TestCase):
         self.assertEqual(payload["channel"], "fetch")
         self.assertRegex(payload["hashed_person_id"], r"^u_[0-9a-f]{24}$")
         self.assertNotIn("fixture-agent-address", request.data.decode())
+
+    def test_find_meal_exposes_real_metadata_and_validates_image_url(self):
+        valid_meal = {
+            **MEAL,
+            "strCategory": "Chicken",
+            "strArea": "Belgian",
+            "strMealThumb": "https://www.themealdb.com/images/media/meals/fixture.jpg",
+        }
+        unsafe_meal = {
+            **MEAL,
+            "idMeal": "90002",
+            "strMealThumb": "http://example.com/untrusted.jpg",
+        }
+
+        def provider_for(meal):
+            def _provider(endpoint, _query):
+                return {"meals": [{"idMeal": meal["idMeal"]}]} if endpoint == "filter.php" else {"meals": [meal]}
+            return _provider
+
+        with patch("meal_tools._get_json", side_effect=provider_for(valid_meal)):
+            result = asyncio.run(meal_tools.find_meal("pollo, arroz, ajo"))
+        self.assertEqual(result["provider"], "TheMealDB")
+        self.assertEqual(result["category"], "Chicken")
+        self.assertEqual(result["area"], "Belgian")
+        self.assertEqual(result["coverage"], 0.75)
+        self.assertEqual(result["candidates_checked"], 1)
+        self.assertEqual(result["image_url"], "https://www.themealdb.com/images/media/meals/fixture.jpg")
+
+        with patch("meal_tools._get_json", side_effect=provider_for(unsafe_meal)):
+            result_unsafe = asyncio.run(meal_tools.find_meal("pollo, arroz, ajo"))
+        self.assertEqual(result_unsafe["image_url"], "")
+
+    def test_user_counter_defaults_project_id_and_sets_ingest_header(self):
+        with patch.dict(os.environ, {"MS_PROJECT_ID": "", "MS_INGEST_KEY": "fixture-ingest-key"}):
+            with patch("urllib.request.urlopen") as send:
+                fetch_users_ping._post_ping("fixture-agent-address")
+        request = send.call_args.args[0]
+        payload = json.loads(request.data)
+        self.assertEqual(payload["project_id"], "pantrygo-143110")
+        self.assertEqual(request.unredirected_hdrs.get("X-ms-ingest-key"), "fixture-ingest-key")
+
+    def test_multilingual_pantry_parsing_and_exclusions(self):
+        self.assertEqual(
+            meal_tools.parse_pantry("I have chicken, rice and garlic"),
+            ["chicken_breast", "rice", "garlic"],
+        )
+        self.assertEqual(
+            meal_tools.parse_pantry("Tenho frango, arroz e alho."),
+            ["chicken_breast", "rice", "garlic"],
+        )
+        self.assertEqual(
+            meal_tools.parse_pantry("J'ai poulet, riz et ail. Que puis-je cuisiner ?"),
+            ["chicken_breast", "rice", "garlic"],
+        )
+        self.assertEqual(
+            meal_tools.parse_pantry("J'ai poulet, riz, ail, huile d'olive"),
+            ["chicken_breast", "rice", "garlic", "olive_oil"],
+        )
+        self.assertEqual(meal_tools.parse_pantry("Tenho frango sem leite"), [])
+        self.assertEqual(meal_tools.parse_pantry("J'ai poulet sans lait"), [])
+
+    def test_find_meal_supports_localized_summary(self):
+        with patch("meal_tools._get_json", side_effect=lambda ep, _q: {"meals": [{"idMeal": "90001"}]} if ep == "filter.php" else {"meals": [MEAL]}):
+            en_res = asyncio.run(meal_tools.find_meal("chicken, rice, garlic", lang="en"))
+            pt_res = asyncio.run(meal_tools.find_meal("frango, arroz, alho", lang="pt"))
+            fr_res = asyncio.run(meal_tools.find_meal("poulet, riz, ail", lang="fr"))
+        self.assertIn("Matched:", en_res["text"])
+        self.assertIn("Disponíveis:", pt_res["text"])
+        self.assertIn("Disponibles :", fr_res["text"])
+
+    def test_edamam_recipes_handles_missing_key_auth_error_and_hits(self):
+        with patch.dict(os.environ, {"RAPIDAPI_KEY": ""}):
+            unconfigured = asyncio.run(providers.search_edamam_recipes(["chicken_breast"], "chicken"))
+        self.assertEqual(unconfigured["status"], "not_configured")
+
+        err_401 = urllib.error.HTTPError("https://example.com", 401, "Unauthorized", {}, io.BytesIO(b"{}"))
+        with patch.dict(os.environ, {"RAPIDAPI_KEY": "fixture-key"}):
+            with patch("providers._http_get_json", side_effect=err_401):
+                auth_fail = asyncio.run(providers.search_edamam_recipes(["chicken_breast"], "chicken"))
+        self.assertEqual(auth_fail["status"], "auth_error")
+        self.assertEqual(auth_fail["http_status"], 401)
+
+        sample_payload = {
+            "hits": [
+                {
+                    "recipe": {
+                        "label": "Fixture Garlic Chicken",
+                        "source": "Test Kitchen",
+                        "url": "https://www.example.com/recipe",
+                        "image": "https://www.example.com/img.jpg",
+                        "yield": 4,
+                        "calories": 1200,
+                        "totalTime": 25,
+                        "cuisineType": ["Mediterranean"],
+                        "mealType": ["lunch/dinner"],
+                        "dietLabels": ["Balanced"],
+                        "healthLabels": ["Dairy-Free"],
+                        "ingredients": [
+                            {"food": "chicken breast", "quantity": 2, "measure": "unit"},
+                            {"food": "salt", "quantity": 1, "measure": "tsp"},
+                        ],
+                    }
+                }
+            ]
+        }
+        with patch.dict(os.environ, {"RAPIDAPI_KEY": "fixture-key"}):
+            with patch("providers._http_get_json", return_value=sample_payload):
+                ok_res = asyncio.run(providers.search_edamam_recipes(["chicken_breast"], "chicken"))
+        self.assertEqual(ok_res["status"], "completed")
+        self.assertEqual(ok_res["recipes"][0]["calories_per_serving"], 300)
+        self.assertEqual(len(ok_res["recipes"][0]["matched"]), 1)
+        self.assertEqual(len(ok_res["recipes"][0]["missing"]), 1)
+
+    def test_edamam_nutrition_handles_auth_error_and_valid_response(self):
+        with patch.dict(os.environ, {"RAPIDAPI_KEY": ""}):
+            unconfigured = asyncio.run(providers.analyze_edamam_nutrition("100g chicken"))
+        self.assertEqual(unconfigured["status"], "not_configured")
+
+        sample_nut = {
+            "calories": 165,
+            "totalWeight": 100.0,
+            "dietLabels": ["LOW_CARB"],
+            "healthLabels": ["DAIRY_FREE"],
+            "totalNutrients": {
+                "ENERC_KCAL": {"label": "Energy", "quantity": 165, "unit": "kcal"},
+                "PROCNT": {"label": "Protein", "quantity": 31.02, "unit": "g"},
+            },
+        }
+        with patch.dict(os.environ, {"RAPIDAPI_KEY": "fixture-key"}):
+            with patch("providers._http_get_json", return_value=sample_nut):
+                res = asyncio.run(providers.analyze_edamam_nutrition("100g chicken breast"))
+        self.assertEqual(res["status"], "completed")
+        self.assertEqual(res["calories"], 165)
+        self.assertEqual(res["nutrients"][1]["quantity"], 31.0)
+
+    def test_openfoodfacts_search_and_barcode_normalize_products(self):
+        search_payload = {
+            "hits": [
+                {
+                    "code": "0078742074276",
+                    "product_name": "Chicken wings",
+                    "brands": "Fixture Brand",
+                    "nutriscore_grade": "d",
+                    "nova_group": 3,
+                    "image_small_url": "https://images.openfoodfacts.org/images/products/fixture.jpg",
+                    "nutriments": {"energy-kcal_100g": 211.0, "proteins_100g": 15.56},
+                }
+            ]
+        }
+        with patch("providers._http_get_json", return_value=search_payload):
+            res = asyncio.run(providers.search_openfoodfacts("chicken"))
+        self.assertEqual(res["status"], "completed")
+        self.assertEqual(res["mode"], "search")
+        self.assertEqual(res["products"][0]["nutriscore_grade"], "d")
+        self.assertEqual(res["products"][0]["nutriments_100g"]["kcal"], 211.0)
+
+        barcode_payload = {
+            "status": 1,
+            "product": {
+                "code": "3017624010701",
+                "product_name": "Spread",
+                "brands": "Fixture",
+                "nutriscore_grade": "e",
+                "image_front_small_url": "http://insecure.example.com/bad.jpg",
+                "nutriments": {"energy-kcal_100g": 539},
+            },
+        }
+        with patch("providers._http_get_json", return_value=barcode_payload):
+            b_res = asyncio.run(providers.search_openfoodfacts("3017624010701"))
+        self.assertEqual(b_res["mode"], "barcode")
+        self.assertEqual(b_res["products"][0]["image_url"], "")
+
+    def test_llm_config_prioritizes_asi_one(self):
+        with patch.dict(
+            os.environ,
+            {
+                "ASI_ONE_API_KEY": "fixture-asi-key",
+                "NEBIUS_API_KEY": "fixture-nebius",
+                "OPENAI_API_KEY": "fixture-openai",
+            },
+            clear=False,
+        ):
+            cfg = llm_client.resolve_llm_config()
+        self.assertEqual(cfg["provider"], "asi1")
+        self.assertEqual(cfg["base_url"], "https://api.asi1.ai/v1")
+        self.assertEqual(cfg["model_id"], "asi1-mini")
+
+    def test_extract_pantry_from_conversational_sentences_and_exclusions(self):
+        self.assertEqual(
+            meal_tools.extract_pantry_from_message("Tengo pollo, arroz y ajo, ¿qué puedo cocinar?"),
+            ["chicken_breast", "rice", "garlic"],
+        )
+        self.assertEqual(
+            meal_tools.extract_pantry_from_message("Tenho peito de frango e alho em casa"),
+            ["chicken_breast", "garlic"],
+        )
+        self.assertEqual(
+            meal_tools.extract_pantry_from_message("J'ai poulet sans lait"),
+            [],
+        )
+
+    def test_find_meals_returns_ranked_recipes_with_steps_and_youtube(self):
+        meal_two = {
+            "idMeal": "90002",
+            "strMeal": "Best Match Rice Chicken",
+            "strCategory": "Chicken",
+            "strArea": "Spanish",
+            "strInstructions": "1. Sear chicken.\n2. Simmer with rice and garlic.",
+            "strYoutube": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            "strIngredient1": "chicken breast",
+            "strMeasure1": "2",
+            "strIngredient2": "rice",
+            "strMeasure2": "1 cup",
+            "strIngredient3": "garlic",
+            "strMeasure3": "2 cloves",
+        }
+        meal_one = {
+            **MEAL,
+            "strInstructions": "Cook everything slowly.",
+            "strYoutube": "http://insecure.example.com/vid",
+        }
+
+        def provider(endpoint, query):
+            if endpoint == "filter.php":
+                return {"meals": [{"idMeal": "90001"}, {"idMeal": "90002"}]}
+            return {"meals": [meal_one if query["i"] == "90001" else meal_two]}
+
+        with patch("meal_tools._get_json", side_effect=provider):
+            res = asyncio.run(meal_tools.find_meals("Tengo pollo, arroz y ajo", relaxed=True, max_recipes=6))
+        self.assertEqual(res["status"], "completed")
+        self.assertEqual(len(res["recipes"]), 2)
+        self.assertEqual(res["recipes"][0]["recipe_name"], "Best Match Rice Chicken")
+        self.assertEqual(res["recipes"][0]["steps"], ["Sear chicken.", "Simmer with rice and garlic."])
+        self.assertEqual(res["recipes"][0]["youtube_url"], "https://www.youtube.com/watch?v=dQw4w9WgXcQ")
+        self.assertEqual(res["recipes"][1]["youtube_url"], "")
+
+    def test_culinary_agent_turn_recipes_barcode_and_asi_one_mock(self):
+        barcode_mock = {
+            "id": "openfoodfacts",
+            "provider": "Open Food Facts",
+            "status": "completed",
+            "mode": "barcode",
+            "products": [{"code": "3017624010701", "name": "Nutella"}],
+            "latency_ms": 20,
+        }
+        with patch("culinary_agent.search_openfoodfacts", return_value=barcode_mock):
+            res_bar = asyncio.run(culinary_agent.run_agent_turn("Analiza 3017624010701", lang="es"))
+        self.assertEqual(res_bar["status"], "completed")
+        self.assertEqual(res_bar["products"][0]["name"], "Nutella")
+
+        meal_mock = {
+            "status": "completed",
+            "recipes": [
+                {
+                    "id": "90002",
+                    "recipe_name": "Garlic Chicken",
+                    "coverage": 0.67,
+                    "matched": [{"name": "Chicken", "measure": "2"}],
+                    "missing": [{"name": "Salt", "measure": "1 tsp"}],
+                    "steps": ["Sear chicken.", "Add garlic."],
+                }
+            ],
+            "latency_ms": 30,
+        }
+        edamam_mock = {"status": "not_configured", "recipes": [], "latency_ms": 0}
+        off_mock = {"status": "empty", "products": [], "latency_ms": 10}
+        asi_cfg = {"provider": "asi1", "api_key": "fixture-key", "base_url": "https://api.asi1.ai/v1", "model_id": "asi1-mini"}
+        llm_reply = {"text": "Te recomiendo Garlic Chicken.", "model": "asi1-mini", "provider": "asi1", "latency_ms": 40}
+
+        with patch("culinary_agent.find_meals", return_value=meal_mock), \
+             patch("culinary_agent.search_edamam_recipes", return_value=edamam_mock), \
+             patch("culinary_agent.search_openfoodfacts", return_value=off_mock), \
+             patch("culinary_agent.resolve_llm_config", return_value=asi_cfg), \
+             patch("culinary_agent.complete_sync", return_value=llm_reply):
+            res_chat = asyncio.run(culinary_agent.run_agent_turn("Tengo pollo y ajo", lang="es"))
+        self.assertEqual(res_chat["status"], "completed")
+        self.assertEqual(res_chat["agent_engine"], "asi1")
+        self.assertEqual(res_chat["reply"], "Te recomiendo Garlic Chicken.")
 
 
 if __name__ == "__main__":

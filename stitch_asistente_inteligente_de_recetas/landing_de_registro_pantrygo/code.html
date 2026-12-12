@@ -1,0 +1,289 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PantryGo — Cocina con lo que ya tienes en casa</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#0D0C0A',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#242220',
+        'on-primary-container': '#F5F3F0',
+        'secondary': '#84523D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDE7',
+        'on-secondary-container': '#4E2514',
+        'tertiary': '#304D3A',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#D7F9DE',
+        'on-tertiary-container': '#193624',
+        'surface': '#FBF9F6',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F5F3F0',
+        'surface-container': '#EFEEEB',
+        'surface-container-high': '#EAE8E5',
+        'on-surface': '#1B1C1A',
+        'on-surface-variant': '#4B4640',
+        'outline': '#7D766F',
+        'outline-variant': '#CEC5BD',
+        'wash-peach': '#FCE9DB',
+        'wash-butter': '#FDF3DF',
+        'wash-mint': '#E6F2E9',
+        'success': '#2E6F40',
+        'on-success': '#FFFFFF',
+        'warning': '#8F5B00',
+        'on-warning': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Gilda Display"', 'sans-serif'],
+        'headline': ['"Gilda Display"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Gilda+Display&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+  <!-- Fold-Crossing Pastel Wash Hero + Registration -->
+  <div class="bg-gradient-to-b from-wash-peach via-wash-butter/80 to-surface">
+    <!-- Top Site Navigation -->
+    <header class="max-w-6xl mx-auto px-gutter-xl py-gutter-lg flex items-center justify-between">
+      <span class="font-headline text-headline-md text-on-surface tracking-tight">PantryGo</span>
+      <nav aria-label="Navegación de inicio" class="flex items-center gap-gutter-lg">
+        <a href="#como-funciona" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface-variant hover:text-on-surface">Cómo funciona</a>
+        <a href="#beneficios" data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface-variant hover:text-on-surface">Beneficios</a>
+        <a href="../agente-ia-web/AgenteIAWeb.html" class="px-5 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low transition-colors duration-state-change">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Entrar</span>
+        </a>
+      </nav>
+    </header>
+
+    <!-- Hero 2-Column Split: Editorial Value Prop + Registration Card -->
+    <section class="max-w-6xl mx-auto px-gutter-xl pt-gutter-lg pb-section grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-gutter-xl items-center">
+      <!-- Left: Light Serif Headline & Lede -->
+      <div class="flex flex-col gap-gutter-lg">
+        <h1 data-design-text-token="display-lg" class="font-headline text-display-lg text-on-surface text-balance">
+          Cocina mejor con lo que ya tienes en casa.
+        </h1>
+        <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-variant max-w-prose text-pretty">
+          Fotografía tu nevera o escribe tus ingredientes. PantryGo analiza lo que tienes y te sugiere recetas listas para preparar hoy, sin compras extra ni desperdicios.
+        </p>
+
+        <ul class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-md pt-2 border-t border-outline-variant">
+          <li class="flex flex-col gap-gutter-xs">
+            <span class="material-symbols-outlined text-[20px] text-secondary" aria-hidden="true">photo_camera</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Escaneo visual</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Detecta ingredientes en segundos.</span>
+          </li>
+          <li class="flex flex-col gap-gutter-xs">
+            <span class="material-symbols-outlined text-[20px] text-tertiary" aria-hidden="true">restaurant</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Recetas a medida</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Prioriza lo que ya tienes en casa.</span>
+          </li>
+          <li class="flex flex-col gap-gutter-xs">
+            <span class="material-symbols-outlined text-[20px] text-secondary" aria-hidden="true">kitchen</span>
+            <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Despensa viva</span>
+            <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Avisa antes de que algo caduque.</span>
+          </li>
+        </ul>
+      </div>
+
+      <!-- Right: Registration Form Card -->
+      <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-md">
+        <div class="flex flex-col gap-gutter-xs">
+          <h2 data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">
+            Crea tu cuenta gratis
+          </h2>
+          <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+            Empieza en menos de un minuto en móvil y web.
+          </p>
+        </div>
+
+        <form id="register-form" class="flex flex-col gap-gutter-md">
+          <label class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Nombre</span>
+            <input id="reg-name" type="text" required placeholder="Ej. Sofía Martínez" class="w-full rounded-full bg-surface-container-lowest border border-outline-variant px-4 py-2.5 text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </label>
+
+          <label class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Correo electrónico</span>
+            <input id="reg-email" type="email" required placeholder="tu@correo.com" class="w-full rounded-full bg-surface-container-lowest border border-outline-variant px-4 py-2.5 text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </label>
+
+          <label class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Contraseña</span>
+            <input id="reg-password" type="password" required placeholder="Mínimo 8 caracteres" class="w-full rounded-full bg-surface-container-lowest border border-outline-variant px-4 py-2.5 text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+          </label>
+
+          <!-- Optional Cooking Preference Chips -->
+          <div class="flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">Tu estilo de cocina (opcional)</span>
+            <div class="flex flex-wrap gap-gutter-xs">
+              <button type="button" class="pref-chip px-3.5 py-1.5 rounded-full bg-surface-container-low border border-outline-variant text-label-md font-label text-on-surface hover:bg-wash-peach transition-colors duration-state-change">Rápido 20 min</button>
+              <button type="button" class="pref-chip px-3.5 py-1.5 rounded-full bg-surface-container-low border border-outline-variant text-label-md font-label text-on-surface hover:bg-wash-peach transition-colors duration-state-change">Familiar</button>
+              <button type="button" class="pref-chip px-3.5 py-1.5 rounded-full bg-surface-container-low border border-outline-variant text-label-md font-label text-on-surface hover:bg-wash-peach transition-colors duration-state-change">Vegetariano</button>
+            </div>
+          </div>
+
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="w-full inline-flex items-center justify-center gap-gutter-sm bg-primary text-on-primary rounded-full px-6 py-3 mt-1 hover:bg-primary-container transition-colors duration-state-change">
+            <span data-design-text-token="label-lg" class="font-label text-label-lg">Crear cuenta en PantryGo</span>
+          </button>
+        </form>
+
+        <div id="register-success" class="hidden rounded-lg bg-wash-mint border border-outline-variant p-4 flex flex-col gap-gutter-xs">
+          <span data-design-text-token="title-md" class="font-title text-title-md text-on-surface">Cuenta creada</span>
+          <p id="register-success-msg" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant"></p>
+          <a href="../agente-ia-web/AgenteIAWeb.html" class="text-label-md font-label text-on-surface underline underline-offset-4 mt-1">Ir al agente culinario</a>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Lower Paper Section: 3-Step Visual Showcase -->
+  <main id="como-funciona" class="flex-1 bg-surface py-section px-gutter-xl">
+    <div class="max-w-6xl mx-auto flex flex-col gap-gutter-xl">
+      <header class="flex flex-col gap-gutter-xs max-w-2xl">
+        <h2 data-design-text-token="headline-lg" class="font-headline text-headline-lg text-on-surface text-balance">
+          De tu nevera al plato en tres pasos
+        </h2>
+        <p data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-variant">
+          Sin listas interminables ni ingredientes imposibles de conseguir.
+        </p>
+      </header>
+
+      <div id="beneficios" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+        <article class="bg-surface-container-low rounded-lg overflow-hidden flex flex-col">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAzp8j2vvq5z6hayQBo706WBYgICPG_I11Ey4ftm-6_4FHrkt_R3FYkvms0YE1TcplRFL5toA4G6j6W8_p5KTSofYaM3EF9-cHF-XS6dGjGcZa3QU3BY9WPDZlR63RhA9jXm-kShYmN2HG2TvhcfyWEnJ_YAAh2t4FSPq76Q7M5Q6nPT-EbwghMToNAlsf4ryD5t02tEU2YPd3Hh3PJmwoktdI1YLgj-udSctpS6zlv_sq_hXNmlF1ymcsf8A" alt="Nevera con ingredientes frescos listos para analizar" class="w-full h-52 object-cover">
+          <div class="p-5 flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-secondary uppercase tracking-wider">Paso 1 · Captura</span>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Fotografía o dicta tu nevera</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+              Identificamos tus ingredientes frescos y básicos de despensa al instante.
+            </p>
+          </div>
+        </article>
+
+        <article class="bg-surface-container-low rounded-lg overflow-hidden flex flex-col">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCjONPDJvXLX39JyL93ZqLxQxatsENfEWoRkMq_7krGPsH68HKCAQ2wknmBzUQvyFZ3f_TQlyVeawnwfiPUGiUUWk8nrE5QmEE2JpFO9MqeW7fQt3gkctP6uY7LptkVelzpDLmacT1MuQn9W-RsDDNNQhu0pjY93PQ6SatE_8KRE82fog3bHq6va1H3JxYLky4-NIgr4RQq1y_R0Tz2-1OpPCx0ACPTB9TRuaVNt3PRk1xm2ckqNLDhRJakvOo" alt="Pollo al limón con calabacín dorado" class="w-full h-52 object-cover">
+          <div class="p-5 flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-tertiary uppercase tracking-wider">Paso 2 · Análisis</span>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Elige según tu tiempo</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+              Filtra recetas por porcentaje de coincidencia y minutos disponibles.
+            </p>
+          </div>
+        </article>
+
+        <article class="bg-surface-container-low rounded-lg overflow-hidden flex flex-col">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBpA6HDqfrx449efwx-R35z_EToM8p0xAKpjT0zUvfPhvtoHQwwpfFsWVYj9VHlEPcWqj0pjhJ7V1MC0soK2KPdXxaboVjYxUwQsILbPPueEYlOGvYvBNx0H_g0ZgAPna9iwQs63zHm6st3yXrUZ4mVreFmCqBnf7DtvThKcKpw4ODIVfPyHL3F7oqEar7f7hl7FP45V3tgorjj57HN2qAzJoMAj4dFRswWyknaBJD2V-VDsWGjNw3SVfqa" alt="Arroz salteado cítrico con hierbas" class="w-full h-52 object-cover">
+          <div class="p-5 flex flex-col gap-gutter-xs">
+            <span data-design-text-token="label-md" class="font-label text-label-md text-secondary uppercase tracking-wider">Paso 3 · Cocina</span>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Aprovecha cada ingrediente</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+              Sustituciones inteligentes si te falta algún condimento en casa.
+            </p>
+          </div>
+        </article>
+      </div>
+    </div>
+  </main>
+
+  <footer class="border-t border-outline-variant py-gutter-lg px-gutter-xl">
+    <div class="max-w-6xl mx-auto flex items-center justify-between">
+      <span class="font-headline text-headline-md text-on-surface">PantryGo</span>
+      <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">Cocina práctica con tus ingredientes en casa</span>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      const chips = document.querySelectorAll('.pref-chip');
+      chips.forEach((chip) => {
+        chip.addEventListener('click', () => {
+          const active = chip.dataset.selected === 'true';
+          chip.dataset.selected = active ? 'false' : 'true';
+          chip.className = active
+            ? 'pref-chip px-3.5 py-1.5 rounded-full bg-surface-container-low border border-outline-variant text-label-md font-label text-on-surface hover:bg-wash-peach transition-colors duration-state-change'
+            : 'pref-chip px-3.5 py-1.5 rounded-full bg-primary text-on-primary text-label-md font-label transition-colors duration-state-change';
+        });
+      });
+
+      const form = document.getElementById('register-form');
+      const successBox = document.getElementById('register-success');
+      const successMsg = document.getElementById('register-success-msg');
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('reg-name').value.trim() || 'chef';
+        successMsg.textContent = `¡Bienvenido, ${name}! Tu despensa inteligente ya está lista.`;
+        successBox.classList.remove('hidden');
+      });
+    })();
+  </script>
+
+
+</body></html>

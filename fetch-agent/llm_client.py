@@ -1,8 +1,7 @@
 """
-Nebius Token Factory / OpenAI-compatible client for the Fetch.ai starter.
-Uses Nebius Token Factory when NEBIUS_API_KEY is set, or falls back to
-OPENAI_API_KEY / OPENAI_MODEL for Fetch-only builders. Never hardcodes retired
-Nebius models and enforces a hard HTTP timeout.
+ASI:One / Nebius Token Factory / OpenAI-compatible client for the Fetch.ai & web agent.
+Prioritizes ASI:One when ASI_ONE_API_KEY is set, then Nebius Token Factory,
+then OpenAI. Never hardcodes secrets and enforces a hard HTTP timeout.
 """
 
 from __future__ import annotations
@@ -14,6 +13,8 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+DEFAULT_ASI_ONE_BASE_URL = "https://api.asi1.ai/v1"
+DEFAULT_ASI_ONE_MODEL = "asi1-mini"
 DEFAULT_NEBIUS_BASE_URL = "https://api.tokenfactory.nebius.com/v1"
 DEFAULT_OPENAI_BASE_URL = "https://api.openai.com/v1"
 DEFAULT_OPENAI_MODEL = "gpt-4o-mini"
@@ -23,6 +24,7 @@ DEFAULT_SYSTEM_PROMPT = (
 )
 
 _PLACEHOLDERS = {
+    "your-asi-one-api-key",
     "your-nebius-api-key",
     "your-active-nebius-model-id",
     "your-openai-api-key",
@@ -48,8 +50,19 @@ def _float_env(name: str, default: float) -> float:
 
 
 def resolve_llm_config() -> dict[str, str]:
+    asi_key = _clean_env("ASI_ONE_API_KEY")
     nebius_key = _clean_env("NEBIUS_API_KEY")
     openai_key = _clean_env("OPENAI_API_KEY")
+
+    if asi_key:
+        base_url = _clean_env("ASI_ONE_BASE_URL", DEFAULT_ASI_ONE_BASE_URL).rstrip("/")
+        model_id = _clean_env("ASI_ONE_MODEL", DEFAULT_ASI_ONE_MODEL)
+        return {
+            "provider": "asi1",
+            "api_key": asi_key,
+            "base_url": base_url,
+            "model_id": model_id,
+        }
 
     if nebius_key:
         base_url = _clean_env("NEBIUS_BASE_URL", DEFAULT_NEBIUS_BASE_URL).rstrip("/")
@@ -74,8 +87,13 @@ def resolve_llm_config() -> dict[str, str]:
     return {
         "provider": "local-stub",
         "api_key": "",
-        "base_url": DEFAULT_NEBIUS_BASE_URL,
-        "model_id": _clean_env("NEBIUS_MODEL_ID") or _clean_env("NEBIUS_MODEL") or _clean_env("OPENAI_MODEL"),
+        "base_url": DEFAULT_ASI_ONE_BASE_URL,
+        "model_id": (
+            _clean_env("ASI_ONE_MODEL")
+            or _clean_env("NEBIUS_MODEL_ID")
+            or _clean_env("NEBIUS_MODEL")
+            or _clean_env("OPENAI_MODEL")
+        ),
     }
 
 
@@ -96,7 +114,7 @@ def complete_sync(
     history: list[dict[str, str]] | None = None,
     timeout_seconds: float | None = None,
 ) -> dict[str, Any]:
-    """Run a chat completion against Nebius Token Factory or OpenAI and return text + telemetry."""
+    """Run a chat completion against ASI:One, Nebius Token Factory, or OpenAI."""
     started = time.perf_counter()
     cfg = resolve_llm_config()
     timeout = timeout_seconds if timeout_seconds is not None else _float_env("LLM_TIMEOUT_SECONDS", 12.0)
@@ -107,9 +125,9 @@ def complete_sync(
         return {
             "text": (
                 f'Stub reply for "{clean_prompt or "hello"}". '
-                "Set NEBIUS_API_KEY + NEBIUS_MODEL_ID (or OPENAI_API_KEY) in .env to run live inference."
+                "Set ASI_ONE_API_KEY (or NEBIUS_API_KEY / OPENAI_API_KEY) in .env to run live inference."
             ),
-            "model": cfg["model_id"] or "unconfigured (set NEBIUS_MODEL_ID or OPENAI_API_KEY)",
+            "model": cfg["model_id"] or "unconfigured (set ASI_ONE_API_KEY or OPENAI_API_KEY)",
             "provider": "local-stub",
             "latency_ms": latency_ms,
         }

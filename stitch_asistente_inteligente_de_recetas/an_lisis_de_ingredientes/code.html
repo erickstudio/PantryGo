@@ -1,0 +1,293 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Análisis de ingredientes — PantryGo</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#0D0C0A',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#242220',
+        'on-primary-container': '#F5F3F0',
+        'secondary': '#84523D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDE7',
+        'on-secondary-container': '#4E2514',
+        'tertiary': '#304D3A',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#D7F9DE',
+        'on-tertiary-container': '#193624',
+        'surface': '#FBF9F6',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F5F3F0',
+        'surface-container': '#EFEEEB',
+        'surface-container-high': '#EAE8E5',
+        'on-surface': '#1B1C1A',
+        'on-surface-variant': '#4B4640',
+        'outline': '#7D766F',
+        'outline-variant': '#CEC5BD',
+        'wash-peach': '#FCE9DB',
+        'wash-butter': '#FDF3DF',
+        'wash-mint': '#E6F2E9',
+        'success': '#2E6F40',
+        'on-success': '#FFFFFF',
+        'warning': '#8F5B00',
+        'on-warning': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Gilda Display"', 'sans-serif'],
+        'headline': ['"Gilda Display"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Gilda+Display&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body min-h-[884px] flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <!-- Top Pastel Wash + App Header -->
+  <div class="bg-gradient-to-b from-wash-mint via-wash-butter to-surface pt-4 pb-5 px-page-margin">
+    <header class="flex items-center justify-between mb-5">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="font-headline text-headline-md text-on-surface tracking-tight">PantryGo</span>
+      </div>
+      <div class="inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-surface-container-lowest border border-outline-variant">
+        <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">6 en casa</span>
+      </div>
+    </header>
+
+    <section class="flex flex-col gap-gutter-xs">
+      <h1 data-design-text-token="headline-lg-mobile" class="font-headline text-headline-lg-mobile text-on-surface text-balance">
+        Análisis visual de tu nevera
+      </h1>
+      <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+        La IA detectó 5 ingredientes listos para cocinar. Selecciona los que quieras usar hoy.
+      </p>
+    </section>
+  </div>
+
+  <!-- Main Scanner & Ingredient Breakdown -->
+  <main class="flex-1 px-page-margin pb-24 flex flex-col gap-gutter-lg">
+
+    <!-- Fridge Photo with AI Detection Badges -->
+    <section aria-label="Vista previa de escaneo" class="flex flex-col gap-gutter-sm">
+      <div class="relative rounded-lg overflow-hidden border border-outline-variant bg-surface-container-low">
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrAzp8j2vvq5z6hayQBo706WBYgICPG_I11Ey4ftm-6_4FHrkt_R3FYkvms0YE1TcplRFL5toA4G6j6W8_p5KTSofYaM3EF9-cHF-XS6dGjGcZa3QU3BY9WPDZlR63RhA9jXm-kShYmN2HG2TvhcfyWEnJ_YAAh2t4FSPq76Q7M5Q6nPT-EbwghMToNAlsf4ryD5t02tEU2YPd3Hh3PJmwoktdI1YLgj-udSctpS6zlv_sq_hXNmlF1ymcsf8A" alt="Estante de nevera con pechuga de pollo, calabacín, limones, espinaca y arroz" class="w-full h-56 object-cover">
+        <div class="absolute top-3 left-3 inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-primary text-on-primary">
+          <span class="material-symbols-outlined text-[14px]" aria-hidden="true">center_focus_strong</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md tabular-nums">5 detectados · 95% precisión</span>
+        </div>
+        <button type="button" id="rescan-btn" class="absolute bottom-3 right-3 inline-flex items-center gap-gutter-xs px-3.5 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface hover:bg-surface-container-low transition-colors duration-state-change">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">photo_camera</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Nueva foto</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Detected Ingredients Checklist -->
+    <section aria-labelledby="detected-heading" class="flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between">
+        <h2 id="detected-heading" data-design-text-token="title-md" class="font-title text-title-md text-on-surface">
+          Ingredientes identificados
+        </h2>
+        <span id="selected-counter" data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums">
+          4 seleccionados
+        </span>
+      </div>
+
+      <div class="bg-surface-container-lowest border border-outline-variant rounded-lg divide-y divide-outline-variant">
+        <!-- Row 1 -->
+        <label class="flex items-center justify-between p-3.5 cursor-pointer hover:bg-surface-container-low transition-colors duration-state-change">
+          <div class="flex items-center gap-gutter-sm">
+            <input type="checkbox" checked class="ing-toggle rounded border-outline text-primary focus:ring-primary">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Pechuga de pollo</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">~450 g · Fresco (consumir hoy)</span>
+            </div>
+          </div>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-tertiary tabular-nums">98% IA</span>
+        </label>
+
+        <!-- Row 2 -->
+        <label class="flex items-center justify-between p-3.5 cursor-pointer hover:bg-surface-container-low transition-colors duration-state-change">
+          <div class="flex items-center gap-gutter-sm">
+            <input type="checkbox" checked class="ing-toggle rounded border-outline text-primary focus:ring-primary">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Calabacín verde</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">2 piezas · Óptimo</span>
+            </div>
+          </div>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-tertiary tabular-nums">95% IA</span>
+        </label>
+
+        <!-- Row 3 -->
+        <label class="flex items-center justify-between p-3.5 cursor-pointer hover:bg-surface-container-low transition-colors duration-state-change">
+          <div class="flex items-center gap-gutter-sm">
+            <input type="checkbox" checked class="ing-toggle rounded border-outline text-primary focus:ring-primary">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Limón amarillo</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">3 piezas · Óptimo</span>
+            </div>
+          </div>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-tertiary tabular-nums">96% IA</span>
+        </label>
+
+        <!-- Row 4 -->
+        <label class="flex items-center justify-between p-3.5 cursor-pointer hover:bg-surface-container-low transition-colors duration-state-change">
+          <div class="flex items-center gap-gutter-sm">
+            <input type="checkbox" checked class="ing-toggle rounded border-outline text-primary focus:ring-primary">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Arroz blanco cocido</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">1 bol (~300 g) · Listo</span>
+            </div>
+          </div>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-tertiary tabular-nums">89% IA</span>
+        </label>
+
+        <!-- Row 5 -->
+        <label class="flex items-center justify-between p-3.5 cursor-pointer hover:bg-surface-container-low transition-colors duration-state-change">
+          <div class="flex items-center gap-gutter-sm">
+            <input type="checkbox" class="ing-toggle rounded border-outline text-primary focus:ring-primary">
+            <div class="flex flex-col">
+              <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Espinaca fresca</span>
+              <span data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">120 g · Consumir pronto</span>
+            </div>
+          </div>
+          <span data-design-text-token="label-md" class="font-label text-label-md text-secondary tabular-nums">92% IA</span>
+        </label>
+      </div>
+    </section>
+
+    <!-- Nutritional & Pairing Insight -->
+    <section class="bg-wash-peach rounded-lg p-4 flex flex-col gap-gutter-xs">
+      <div class="flex items-center gap-gutter-xs">
+        <span class="material-symbols-outlined text-[18px] text-secondary" aria-hidden="true">nutrition</span>
+        <span data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">Sugerencia nutricional del agente</span>
+      </div>
+      <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+        Combinación equilibrada en proteína magra, fibra y vitamina C (~400 kcal por ración). Ideal para salteado o sartén rápida.
+      </p>
+    </section>
+
+    <!-- Primary Action CTA -->
+    <div class="flex flex-col gap-gutter-sm">
+      <a href="../resultados-recetas-apis/ResultadosRecetasAPIs.html" id="query-apis-cta" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="w-full inline-flex items-center justify-center gap-gutter-sm bg-primary text-on-primary rounded-full px-6 py-3.5 transition-colors duration-state-change hover:bg-primary-container">
+        <span class="material-symbols-outlined text-[18px]" aria-hidden="true">search</span>
+        <span id="cta-label" data-design-text-token="label-lg" class="font-label text-label-lg">Buscar recetas con 4 ingredientes</span>
+      </a>
+    </div>
+  </main>
+
+  <!-- Persistent 4-Item Bottom Navigation -->
+  <nav aria-label="Navegación principal" class="fixed bottom-0 left-0 right-0 z-30 bg-surface border-t border-outline-variant px-2 py-2">
+    <ul class="grid grid-cols-4 items-center">
+      <li>
+        <a href="../agente-ia-busqueda/AgenteIABusqueda.html" class="flex flex-col items-center gap-0.5 py-1 text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">auto_awesome</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Agente</span>
+        </a>
+      </li>
+      <li>
+        <a href="AnalisisIngredientes.html" aria-current="page" class="flex flex-col items-center gap-0.5 py-1 text-on-surface">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">center_focus_strong</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Escáner</span>
+        </a>
+      </li>
+      <li>
+        <a href="../resultados-recetas-apis/ResultadosRecetasAPIs.html" class="flex flex-col items-center gap-0.5 py-1 text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">menu_book</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Recetas</span>
+        </a>
+      </li>
+      <li>
+        <a href="../mi-despensa/MiDespensa.html" class="flex flex-col items-center gap-0.5 py-1 text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">kitchen</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Despensa</span>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <script>
+    (function () {
+      const toggles = document.querySelectorAll('.ing-toggle');
+      const counter = document.getElementById('selected-counter');
+      const ctaLabel = document.getElementById('cta-label');
+
+      function updateCount() {
+        const count = Array.from(toggles).filter((t) => t.checked).length;
+        counter.textContent = `${count} seleccionado${count === 1 ? '' : 's'}`;
+        ctaLabel.textContent = `Buscar recetas con ${count} ingrediente${count === 1 ? '' : 's'}`;
+      }
+
+      toggles.forEach((t) => t.addEventListener('change', updateCount));
+    })();
+  </script>
+
+
+</body></html>

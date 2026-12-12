@@ -1,0 +1,397 @@
+<!DOCTYPE html><html lang="es"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Agente de IA y búsqueda — PantryGo</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#0D0C0A',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#242220',
+        'on-primary-container': '#F5F3F0',
+        'secondary': '#84523D',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#FFEDE7',
+        'on-secondary-container': '#4E2514',
+        'tertiary': '#304D3A',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#D7F9DE',
+        'on-tertiary-container': '#193624',
+        'surface': '#FBF9F6',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F5F3F0',
+        'surface-container': '#EFEEEB',
+        'surface-container-high': '#EAE8E5',
+        'on-surface': '#1B1C1A',
+        'on-surface-variant': '#4B4640',
+        'outline': '#7D766F',
+        'outline-variant': '#CEC5BD',
+        'wash-peach': '#FCE9DB',
+        'wash-butter': '#FDF3DF',
+        'wash-mint': '#E6F2E9',
+        'success': '#2E6F40',
+        'on-success': '#FFFFFF',
+        'warning': '#8F5B00',
+        'on-warning': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+      },
+      borderRadius: {
+        'none': '0px',
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '20px',
+      },
+      fontFamily: {
+        'display': ['"Gilda Display"', 'sans-serif'],
+        'headline': ['"Gilda Display"', 'sans-serif'],
+        'title': ['"Inter"', 'sans-serif'],
+        'body': ['"Inter"', 'sans-serif'],
+        'label': ['"Inter"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-lg': ['48px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-lg-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '0px', fontWeight: '400' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.4px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '100ms',
+        'surface-enter': '240ms',
+        'surface-exit': '160ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Gilda+Display&amp;family=Inter:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body min-h-[884px] flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+  <!-- Top Pastel Wash + App Header -->
+  <div class="bg-gradient-to-b from-wash-peach via-wash-butter to-surface pt-4 pb-6 px-page-margin">
+    <header class="flex items-center justify-between mb-6">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="font-headline text-headline-md text-on-surface tracking-tight">PantryGo</span>
+      </div>
+      <div class="inline-flex items-center gap-gutter-xs px-3 py-1 rounded-full bg-surface-container-lowest border border-outline-variant">
+        <span class="w-2 h-2 rounded-full bg-success" aria-hidden="true"></span>
+        <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface">6 en casa</span>
+      </div>
+    </header>
+
+    <!-- Quick Culinary Filter Chips Row -->
+    <div class="flex items-center gap-gutter-sm overflow-x-auto pb-2 mb-5" role="group" aria-label="Filtrar recetas">
+      <button data-component-id="chip-filter-selected" data-component-type="chip" data-component-variant="filter" aria-pressed="true" type="button" data-api-filter="all" class="api-filter-btn shrink-0 inline-flex items-center gap-gutter-xs px-4 py-2 rounded-full bg-primary text-on-primary transition-colors duration-state-change">
+        <span class="material-symbols-outlined text-[16px]" aria-hidden="true">check</span>
+        <span data-design-text-token="label-md" class="font-label text-label-md">Todas</span>
+      </button>
+      <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-api-filter="fast" class="api-filter-btn shrink-0 inline-flex items-center gap-gutter-xs px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface transition-colors duration-state-change hover:bg-surface-container-low">
+        <span data-design-text-token="label-md" class="font-label text-label-md">Menos de 25 min</span>
+      </button>
+      <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-api-filter="100" class="api-filter-btn shrink-0 inline-flex items-center gap-gutter-xs px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface transition-colors duration-state-change hover:bg-surface-container-low">
+        <span data-design-text-token="label-md" class="font-label text-label-md">100% en casa</span>
+      </button>
+      <button data-component-id="chip-action" data-component-type="chip" data-component-variant="filter" aria-pressed="false" type="button" data-api-filter="skillet" class="api-filter-btn shrink-0 inline-flex items-center gap-gutter-xs px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface transition-colors duration-state-change hover:bg-surface-container-low">
+        <span data-design-text-token="label-md" class="font-label text-label-md">Una sartén</span>
+      </button>
+    </div>
+
+    <!-- Hero Editorial Headline -->
+    <section class="flex flex-col gap-gutter-sm mb-6">
+      <h1 data-design-text-token="display-lg-mobile" class="font-headline text-display-lg-mobile text-on-surface text-balance">
+        ¿Qué cocinamos hoy con tu nevera?
+      </h1>
+      <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant text-pretty">
+        Analiza tus ingredientes por foto, voz o texto y cruza recetas al instante.
+      </p>
+    </section>
+
+    <!-- Multimodal AI Prompt Box -->
+    <form id="agent-search-form" class="bg-surface-container-lowest border border-outline-variant rounded-lg p-3 flex flex-col gap-gutter-sm">
+      <label for="agent-query-input" class="sr-only">Escribe tus ingredientes o antojo</label>
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-[20px] text-on-surface-variant shrink-0" aria-hidden="true">auto_awesome</span>
+        <input id="agent-query-input" type="text" value="Tengo pollo, calabacín, limón y arroz, cena en 25 min" placeholder="Ej. Tengo pollo, calabacín y limón..." class="w-full border-0 bg-transparent p-0 text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0">
+      </div>
+      <div class="flex items-center justify-between pt-2 border-t border-outline-variant">
+        <div class="flex items-center gap-gutter-sm">
+          <a href="../analisis-ingredientes/AnalisisIngredientes.html" aria-label="Escanear nevera con cámara" class="inline-flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-surface-container-low text-on-surface border border-outline-variant hover:bg-surface-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">photo_camera</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Foto</span>
+          </a>
+          <button type="button" id="voice-btn" aria-label="Dictar ingredientes por voz" class="inline-flex items-center gap-gutter-xs px-3 py-1.5 rounded-full bg-surface-container-low text-on-surface border border-outline-variant hover:bg-surface-container transition-colors duration-state-change">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">mic</span>
+            <span data-design-text-token="label-md" class="font-label text-label-md">Voz</span>
+          </button>
+        </div>
+        <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="submit" class="inline-flex items-center justify-center gap-gutter-xs bg-primary text-on-primary rounded-full px-5 py-2 transition-colors duration-state-change hover:bg-primary-container">
+          <span data-design-text-token="label-lg" class="font-label text-label-lg">Buscar recetas</span>
+        </button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Main Workspace -->
+  <main class="flex-1 px-page-margin pb-24 flex flex-col gap-gutter-lg">
+
+    <!-- Active Ingredients Chips -->
+    <section aria-labelledby="ingredients-heading" class="flex flex-col gap-gutter-sm">
+      <div class="flex items-center justify-between">
+        <h2 id="ingredients-heading" data-design-text-token="title-md" class="font-title text-title-md text-on-surface">
+          Ingredientes en casa
+        </h2>
+        <a href="../mi-despensa/MiDespensa.html" data-design-text-token="label-md" class="font-label text-label-md text-secondary underline underline-offset-4">
+          Editar despensa
+        </a>
+      </div>
+      <div id="active-chips" class="flex flex-wrap items-center gap-gutter-sm">
+        <span data-component-id="chip-input" data-component-type="chip" data-component-variant="input" class="ingredient-chip inline-flex items-center gap-gutter-xs pl-3.5 pr-2 py-1.5 rounded-full bg-wash-peach text-on-surface border border-outline-variant">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Pollo</span>
+          <button type="button" aria-label="Quitar Pollo" class="remove-chip-btn inline-flex items-center justify-center w-5 h-5 rounded-full text-on-surface-variant hover:bg-surface-container-lowest">
+            <span class="material-symbols-outlined text-[14px]">close</span>
+          </button>
+        </span>
+        <span data-component-id="chip-input" data-component-type="chip" data-component-variant="input" class="ingredient-chip inline-flex items-center gap-gutter-xs pl-3.5 pr-2 py-1.5 rounded-full bg-wash-mint text-on-surface border border-outline-variant">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Calabacín</span>
+          <button type="button" aria-label="Quitar Calabacín" class="remove-chip-btn inline-flex items-center justify-center w-5 h-5 rounded-full text-on-surface-variant hover:bg-surface-container-lowest">
+            <span class="material-symbols-outlined text-[14px]">close</span>
+          </button>
+        </span>
+        <span data-component-id="chip-input" data-component-type="chip" data-component-variant="input" class="ingredient-chip inline-flex items-center gap-gutter-xs pl-3.5 pr-2 py-1.5 rounded-full bg-wash-butter text-on-surface border border-outline-variant">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Limón</span>
+          <button type="button" aria-label="Quitar Limón" class="remove-chip-btn inline-flex items-center justify-center w-5 h-5 rounded-full text-on-surface-variant hover:bg-surface-container-lowest">
+            <span class="material-symbols-outlined text-[14px]">close</span>
+          </button>
+        </span>
+        <span data-component-id="chip-input" data-component-type="chip" data-component-variant="input" class="ingredient-chip inline-flex items-center gap-gutter-xs pl-3.5 pr-2 py-1.5 rounded-full bg-surface-container-low text-on-surface border border-outline-variant">
+          <span data-design-text-token="label-md" class="font-label text-label-md">Arroz</span>
+          <button type="button" aria-label="Quitar Arroz" class="remove-chip-btn inline-flex items-center justify-center w-5 h-5 rounded-full text-on-surface-variant hover:bg-surface-container-lowest">
+            <span class="material-symbols-outlined text-[14px]">close</span>
+          </button>
+        </span>
+        <a href="../analisis-ingredientes/AnalisisIngredientes.html" data-component-id="chip-with-icon" data-component-type="chip" data-component-variant="with-icon" class="inline-flex items-center gap-gutter-xs px-3.5 py-1.5 rounded-full bg-surface-container-lowest text-on-surface border border-outline-variant hover:bg-surface-container-low">
+          <span class="material-symbols-outlined text-[16px]" aria-hidden="true">add</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Escanear más</span>
+        </a>
+      </div>
+    </section>
+
+    <!-- AI Agent Synthesis Status -->
+    <section id="agent-status-banner" class="bg-surface-container-low border border-outline-variant rounded-lg p-4 flex items-start gap-gutter-sm">
+      <span class="material-symbols-outlined text-[20px] text-tertiary mt-0.5 shrink-0" aria-hidden="true">auto_awesome</span>
+      <div class="flex flex-col gap-gutter-xs">
+        <p data-design-text-token="label-lg" class="font-label text-label-lg text-on-surface">
+          Agente listo: 12 recetas compatibles encontradas
+        </p>
+        <p id="agent-status-detail" data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+          Priorizando platos con 88%–100% de tus ingredientes disponibles en casa.
+        </p>
+      </div>
+    </section>
+
+    <!-- Recommended Recipes Grid -->
+    <section aria-labelledby="recipes-heading" class="flex flex-col gap-gutter-md">
+      <div class="flex items-center justify-between">
+        <h2 id="recipes-heading" data-design-text-token="headline-md" class="font-headline text-headline-md text-on-surface">
+          Recomendadas para hoy
+        </h2>
+        <a href="../resultados-recetas-apis/ResultadosRecetasAPIs.html" data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant hover:text-on-surface">
+          Ver las 12
+        </a>
+      </div>
+
+      <div id="recipe-cards-list" class="grid grid-cols-1 gap-gutter-md">
+        <!-- Recipe Card 1 -->
+        <article data-tags="fast" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="recipe-card bg-surface-container-low rounded-lg overflow-hidden flex flex-col">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrCjONPDJvXLX39JyL93ZqLxQxatsENfEWoRkMq_7krGPsH68HKCAQ2wknmBzUQvyFZ3f_TQlyVeawnwfiPUGiUUWk8nrE5QmEE2JpFO9MqeW7fQt3gkctP6uY7LptkVelzpDLmacT1MuQn9W-RsDDNNQhu0pjY93PQ6SatE_8KRE82fog3bHq6va1H3JxYLky4-NIgr4RQq1y_R0Tz2-1OpPCx0ACPTB9TRuaVNt3PRk1xm2ckqNLDhRJakvOo" alt="Pollo al limón con calabacín dorado en plato de cerámica" class="w-full h-44 object-cover">
+          <div class="p-4 flex flex-col gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-tertiary uppercase tracking-wider">94% en casa</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums">25 min</span>
+            </header>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Pollo al limón con calabacín</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+              Sellado rápido en sartén con ralladura cítrica. Te falta solo tomillo fresco (opcional).
+            </p>
+            <div class="pt-2 flex items-center justify-between border-t border-outline-variant">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums">380 kcal · 4 ingredientes</span>
+              <a href="../resultados-recetas-apis/ResultadosRecetasAPIs.html" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary rounded-full px-4 py-1.5">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Cocinar</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Recipe Card 2 -->
+        <article data-tags="fast 100" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="recipe-card bg-surface-container-low rounded-lg overflow-hidden flex flex-col">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrBpA6HDqfrx449efwx-R35z_EToM8p0xAKpjT0zUvfPhvtoHQwwpfFsWVYj9VHlEPcWqj0pjhJ7V1MC0soK2KPdXxaboVjYxUwQsILbPPueEYlOGvYvBNx0H_g0ZgAPna9iwQs63zHm6st3yXrUZ4mVreFmCqBnf7DtvThKcKpw4ODIVfPyHL3F7oqEar7f7hl7FP45V3tgorjj57HN2qAzJoMAj4dFRswWyknaBJD2V-VDsWGjNw3SVfqa" alt="Arroz salteado cítrico con calabacín y hierbas en cuenco" class="w-full h-44 object-cover">
+          <div class="p-4 flex flex-col gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-secondary uppercase tracking-wider">100% en casa</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums">18 min</span>
+            </header>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Arroz salteado cítrico</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+              Aprovecha arroz cocido, calabacín en cubos y jugo de limón sin comprar nada extra.
+            </p>
+            <div class="pt-2 flex items-center justify-between border-t border-outline-variant">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums">410 kcal · 3 ingredientes</span>
+              <a href="../resultados-recetas-apis/ResultadosRecetasAPIs.html" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary rounded-full px-4 py-1.5">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Cocinar</span>
+              </a>
+            </div>
+          </div>
+        </article>
+
+        <!-- Recipe Card 3 -->
+        <article data-tags="skillet" data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="recipe-card bg-surface-container-low rounded-lg overflow-hidden flex flex-col">
+          <img src="https://lh3.googleusercontent.com/aida/ALJJyrAlUfTabteULm4kyfRdAt2XksF-EI3i4jMHTf17psbJP1QWtXiW68Cq20z3bN0n-NCwLooqOIbPRJ0VbFC0igSt3xDgyNnB-0uoBFLrB3xKoEPgA7p2zBoaTbPbGowMvTRu2Ux9N76-veKJgtEoXq1dIgT3biXvfUGC79DCqOw8IB8029hbPUtBO5vC-o8qUoUurVyp6nMo7c6PEMejX0AgS9e2eYMeBawoeAL8GHpQfJi7HiNH_kNpGJKKWduSdmVpj0QaLw" alt="Sartén mediterránea de pollo con garbanzos y limón" class="w-full h-44 object-cover">
+          <div class="p-4 flex flex-col gap-gutter-sm">
+            <header class="flex items-center justify-between gap-gutter-sm">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-tertiary uppercase tracking-wider">88% en casa</span>
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums">30 min</span>
+            </header>
+            <h3 data-design-text-token="title-lg" class="font-title text-title-lg text-on-surface">Sartén mediterránea de pollo</h3>
+            <p data-design-text-token="body-md" class="font-body text-body-md text-on-surface-variant">
+              Plato completo de una sola sartén; puedes sustituir garbanzos por arroz.
+            </p>
+            <div class="pt-2 flex items-center justify-between border-t border-outline-variant">
+              <span data-design-text-token="label-md" class="font-label text-label-md text-on-surface-variant tabular-nums">450 kcal · 5 ingredientes</span>
+              <a href="../resultados-recetas-apis/ResultadosRecetasAPIs.html" class="inline-flex items-center gap-gutter-xs bg-primary text-on-primary rounded-full px-4 py-1.5">
+                <span data-design-text-token="label-md" class="font-label text-label-md">Cocinar</span>
+              </a>
+            </div>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <!-- Persistent 4-Item Bottom Navigation -->
+  <nav aria-label="Navegación principal" class="fixed bottom-0 left-0 right-0 z-30 bg-surface border-t border-outline-variant px-2 py-2">
+    <ul class="grid grid-cols-4 items-center">
+      <li>
+        <a href="AgenteIABusqueda.html" aria-current="page" class="flex flex-col items-center gap-0.5 py-1 text-on-surface">
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">auto_awesome</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Agente</span>
+        </a>
+      </li>
+      <li>
+        <a href="../analisis-ingredientes/AnalisisIngredientes.html" class="flex flex-col items-center gap-0.5 py-1 text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">center_focus_strong</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Escáner</span>
+        </a>
+      </li>
+      <li>
+        <a href="../resultados-recetas-apis/ResultadosRecetasAPIs.html" class="flex flex-col items-center gap-0.5 py-1 text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">menu_book</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Recetas</span>
+        </a>
+      </li>
+      <li>
+        <a href="../mi-despensa/MiDespensa.html" class="flex flex-col items-center gap-0.5 py-1 text-on-surface-variant hover:text-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">kitchen</span>
+          <span data-design-text-token="label-md" class="font-label text-label-md">Despensa</span>
+        </a>
+      </li>
+    </ul>
+  </nav>
+
+  <script>
+    (function () {
+      const filterBtns = document.querySelectorAll('.api-filter-btn');
+      const cards = document.querySelectorAll('.recipe-card');
+      const statusDetail = document.getElementById('agent-status-detail');
+      const form = document.getElementById('agent-search-form');
+      const queryInput = document.getElementById('agent-query-input');
+
+      filterBtns.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const filter = btn.dataset.apiFilter;
+          filterBtns.forEach((b) => {
+            b.setAttribute('aria-pressed', 'false');
+            b.className = 'api-filter-btn shrink-0 inline-flex items-center gap-gutter-xs px-4 py-2 rounded-full bg-surface-container-lowest border border-outline-variant text-on-surface transition-colors duration-state-change hover:bg-surface-container-low';
+          });
+          btn.setAttribute('aria-pressed', 'true');
+          btn.className = 'api-filter-btn shrink-0 inline-flex items-center gap-gutter-xs px-4 py-2 rounded-full bg-primary text-on-primary transition-colors duration-state-change';
+
+          let visibleCount = 0;
+          cards.forEach((card) => {
+            const tags = card.dataset.tags || '';
+            const match = filter === 'all' || tags.includes(filter);
+            card.classList.toggle('hidden', !match);
+            if (match) visibleCount++;
+          });
+          statusDetail.textContent = filter === 'all'
+            ? 'Priorizando platos con 88%–100% de tus ingredientes disponibles en casa.'
+            : `Mostrando ${visibleCount} receta(s) compatible(s) con tu filtro.`;
+        });
+      });
+
+      document.querySelectorAll('.remove-chip-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const chip = btn.closest('.ingredient-chip');
+          if (chip) chip.remove();
+        });
+      });
+
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const text = queryInput.value.trim();
+        if (text) {
+          statusDetail.textContent = `Recetas actualizadas para: "${text}".`;
+        }
+      });
+
+      const voiceBtn = document.getElementById('voice-btn');
+      voiceBtn.addEventListener('click', () => {
+        queryInput.value = 'Pollo, espinaca y limón en menos de 20 minutos';
+        statusDetail.textContent = 'Dictado por voz capturado. Pulsa "Buscar recetas" para actualizar.';
+      });
+    })();
+  </script>
+
+
+</body></html>
