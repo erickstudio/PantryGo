@@ -9,6 +9,7 @@
   let currentRecipes = [];
   let currentAdditionalRecipes = [];
   let recipeTranslations = {};
+  let linkedRecipeMessage = '';
   let expandedRecipeKey = null;
   let lastProductsData = null;
   let lastNutritionData = null;
@@ -364,6 +365,10 @@
     detailedRecipesList.replaceChildren();
 
     if (!merged.length) {
+      if (linkedRecipeMessage) {
+        detailedRecipesList.append(element('p', copy[linkedRecipeMessage], 'notice-box'));
+        return;
+      }
       const box = element('div', null, 'panel-card');
       box.append(element('p', copy.recipesEmptyState, 'card-sub'));
       const btn = element('button', copy.queryWithPantryBtn, 'btn btn-primary btn-sm');
@@ -554,6 +559,42 @@
 
       detailedRecipesList.append(card);
     });
+  }
+
+  async function openLinkedRecipe(recipeId) {
+    switchView('recipes');
+    if (!/^[0-9]{1,12}$/.test(recipeId)) {
+      linkedRecipeMessage = 'linkedRecipeMissing';
+      renderDetailedRecipes();
+      return;
+    }
+
+    expandedRecipeKey = recipeId;
+    linkedRecipeMessage = 'linkedRecipeLoading';
+    renderDetailedRecipes();
+    try {
+      const response = await fetch('/api/recipes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipe_id: recipeId,
+          query: checkedNames().slice(0, 8).join(', '),
+          lang: currentLang,
+        }),
+      });
+      if (response.status === 404) {
+        linkedRecipeMessage = 'linkedRecipeMissing';
+      } else {
+        if (!response.ok) throw new Error('Recipe lookup failed');
+        const { recipe } = await response.json();
+        currentRecipes = [recipe, ...currentRecipes.filter((item) => item.id !== recipe.id)];
+        linkedRecipeMessage = '';
+        renderAgentRecipesPreview();
+      }
+    } catch {
+      linkedRecipeMessage = 'linkedRecipeUnavailable';
+    }
+    renderDetailedRecipes();
   }
 
   function renderProductsResults(data) {
@@ -1018,7 +1059,9 @@
     switchView(initialHash);
   }
   const params = new URLSearchParams(window.location.search);
-  if (params.get('autorun') === '1') {
+  if (params.has('recipe')) {
+    openLinkedRecipe(params.get('recipe'));
+  } else if (params.get('autorun') === '1') {
     const active = checkedNames();
     if (active.length) {
       sendAgentMessage(active.join(', '));

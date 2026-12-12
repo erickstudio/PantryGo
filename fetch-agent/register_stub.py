@@ -18,6 +18,7 @@ except ImportError:
     pass
 
 from agent import (
+    agent_display_name,
     _int_env,
     build_inspector_url,
     is_placeholder_seed,
@@ -30,7 +31,7 @@ def get_agent_address() -> str:
     seed = (os.getenv("AGENT_SEED") or os.getenv("AGENT_SEED_PHRASE") or "").strip()
     if is_placeholder_seed(seed):
         return "(set a unique AGENT_SEED in .env first)"
-    name = os.getenv("AGENT_NAME", "pantrygo")
+    name = agent_display_name()
     try:
         from uagents import Agent
 
@@ -67,7 +68,7 @@ def main() -> None:
     )
 
     print("=== Fetch.ai Registration Card ===")
-    print(f"Agent name:          {os.getenv('AGENT_NAME', 'pantrygo')}")
+    print(f"Agent name:          {agent_display_name()}")
     print(f"Agentverse address:  {address}")
     print(f"Transport mode:      {transport}")
     print(f"Agent Inspector URL: {inspector_url}")

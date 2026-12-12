@@ -112,8 +112,7 @@ def _find_env_ci(*names: str) -> str:
 
 
 def _resolve_agent_name() -> str:
-    raw = os.getenv("AGENT_NAME", "PantryGo").strip() or "PantryGo"
-    return "PantryGo" if raw.lower() == "pantrygo" else raw
+    return "Pantry" if _AGENT_LOAD_ERROR else _fetch_agent.agent_display_name()
 
 
 def _resolve_identity():

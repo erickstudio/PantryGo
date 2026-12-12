@@ -33,8 +33,7 @@ except ImportError:
     pass
 
 from fetch_users_ping import track_shipmas_user
-from llm_client import complete_sync, resolve_llm_config
-from meal_tools import find_meal
+from meal_tools import detect_message_lang, find_meal
 
 logging.basicConfig(level=logging.INFO, format="[%(levelname)s] %(name)s: %(message)s")
 LOGGER = logging.getLogger("shipmas.fetch_agent")
@@ -47,6 +46,7 @@ _PLACEHOLDER_SEEDS = {
 }
 
 _MAX_HISTORY_TURNS = 4
+_RECIPE_PAGE = "https://pantry-go-ochre.vercel.app/app.html"
 _MAX_HISTORY_SENDERS = 256
 _HISTORY_TTL_SECONDS = 1800.0
 _CONVERSATION_HISTORY: OrderedDict[str, tuple[float, list[dict[str, str]]]] = OrderedDict()
@@ -77,6 +77,11 @@ def _int_env(name: str, default: int) -> int:
 def is_placeholder_seed(seed: str) -> bool:
     cleaned = (seed or "").strip()
     return cleaned in _PLACEHOLDER_SEEDS or cleaned.startswith("replace-with-")
+
+
+def agent_display_name() -> str:
+    name = os.getenv("AGENT_NAME", "").strip()
+    return "Pantry" if name.lower() in {"", "pantrygo", "pantry"} else name
 
 
 def _get_history(sender: str) -> list[dict[str, str]]:
@@ -121,14 +126,61 @@ def extract_user_text(content_items: Sequence[object]) -> str:
     return "\n".join(text_parts).strip()
 
 
+_ACTION_COPY = {
+    "en": {
+        "heading": "**Next steps:**",
+        "confirm": "Confirm quantities and review the full recipe.",
+        "timeout_title": "request timed out",
+        "timeout_summary": "The upstream tool exceeded the agent's reply deadline, so I returned early instead of hanging.",
+        "timeout_actions": (
+            "Retry with a narrower request or fewer items.",
+            "Send 'status' to verify the agent is healthy.",
+        ),
+        "error_title": "source unavailable",
+        "error_summary": "Could not complete that request right now ({err}).",
+        "error_actions": ("Try again in a few seconds with a concrete input.",),
+    },
+    "es": {
+        "heading": "**Siguientes pasos:**",
+        "confirm": "Confirma las cantidades y revisa la receta completa.",
+        "timeout_title": "consulta interrumpida",
+        "timeout_summary": "La fuente de recetas tardó demasiado en responder.",
+        "timeout_actions": (
+            "Intenta de nuevo con una lista más corta de ingredientes.",
+        ),
+        "error_title": "fuente no disponible",
+        "error_summary": "No se pudo completar esa consulta ahora mismo ({err}).",
+        "error_actions": ("Intenta de nuevo en unos segundos con ingredientes concretos.",),
+    },
+    "pt": {
+        "heading": "**Próximos passos:**",
+        "confirm": "Confirme as quantidades e revise a receita completa.",
+        "timeout_title": "consulta interrompida",
+        "timeout_summary": "A fonte de receitas demorou muito para responder.",
+        "timeout_actions": ("Tente novamente com menos ingredientes.",),
+        "error_title": "fonte indisponível",
+        "error_summary": "Não foi possível concluir a consulta agora ({err}).",
+        "error_actions": ("Tente novamente em alguns segundos.",),
+    },
+    "fr": {
+        "heading": "**Étapes suivantes :**",
+        "confirm": "Vérifiez les quantités et consultez la recette complète.",
+        "timeout_title": "requête interrompue",
+        "timeout_summary": "La source de recettes a mis trop de temps à répondre.",
+        "timeout_actions": ("Réessayez avec moins d'ingrédients.",),
+        "error_title": "source indisponible",
+        "error_summary": "Impossible de terminer cette requête pour le moment ({err}).",
+        "error_actions": ("Réessayez dans quelques secondes.",),
+    },
+}
+
+
 def format_structured_reply(
     *,
     title: str,
     summary: str,
     actions: Sequence[str] = (),
-    model: str = "unconfigured",
-    latency_ms: int = 0,
-    status: str = "completed",
+    actions_heading: str = "**Next steps:**",
 ) -> str:
     """Build a crisp structured reply readable in ASI:One chat cards."""
     lines = [
@@ -138,11 +190,9 @@ def format_structured_reply(
     ]
     if actions:
         lines.append("")
-        lines.append("**Next actions:**")
+        lines.append(actions_heading)
         for idx, action in enumerate(actions, start=1):
             lines.append(f"{idx}. {action}")
-    lines.append("")
-    lines.append(f"`status: {status} | model: {model} | latency: {latency_ms} ms`")
     return "\n".join(lines)
 
 
@@ -150,12 +200,20 @@ async def run_specialist_task(
     user_text: str,
     *,
     history: list[dict[str, str]] | None = None,
+    lang: str | None = None,
 ) -> dict:
     """
     Replace or extend this function with your real tool call, external API call,
     or stateful workflow. Keep total runtime well under 15 seconds.
     """
-    return await find_meal(user_text, history=history, relaxed=True)
+    resolved_lang = lang or detect_message_lang(user_text, default="en")
+    return await find_meal(
+        user_text,
+        history=history,
+        lang=resolved_lang,
+        relaxed=True,
+        recipe_page=_RECIPE_PAGE,
+    )
 
 
 async def handle_user_query(
@@ -176,55 +234,45 @@ async def handle_user_query(
 
     deadline = _float_env("AGENT_SLA_SECONDS", 15.0) if sla_seconds is None else sla_seconds
     started = time.perf_counter()
-    cfg = resolve_llm_config()
     history = _get_history(sender)
+    name = agent_display_name()
+    lang = detect_message_lang(clean_text, default="en")
+    copy = _ACTION_COPY.get(lang, _ACTION_COPY["en"])
 
     try:
         if worker is not None:
             result = await asyncio.wait_for(worker(clean_text), timeout=deadline)
         else:
             result = await asyncio.wait_for(
-                run_specialist_task(clean_text, history=history),
+                run_specialist_task(clean_text, history=history, lang=lang),
                 timeout=deadline,
             )
         reply_summary = str(result.get("text", "")).strip()
         status = str(result.get("status", "completed"))
         _append_history(sender, clean_text, reply_summary)
         return format_structured_reply(
-            title="PantryGo",
+            title=name,
             summary=reply_summary,
-            actions=("Confirma las cantidades y revisa la receta completa.",) if status == "completed" else (),
-            model=str(result.get("model", cfg["model_id"] or "unconfigured")),
-            latency_ms=int(result.get("latency_ms", 0)),
-            status=status,
+            actions=(copy["confirm"],) if status == "completed" else (),
+            actions_heading=copy["heading"],
         )
     except asyncio.TimeoutError:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         LOGGER.warning("SLA timeout after %d ms (deadline=%.1fs)", elapsed_ms, deadline)
         return format_structured_reply(
-            title="PantryGo · consulta interrumpida",
-            summary=(
-                "The upstream tool exceeded the agent's reply deadline, "
-                "so I returned early instead of hanging."
-            ),
-            actions=[
-                "Retry with a narrower request or fewer items.",
-                "Send 'status' to verify the agent is healthy.",
-            ],
-            model=cfg["model_id"] or "timeout-guard",
-            latency_ms=elapsed_ms,
-            status="fallback_timeout",
+            title=f"{name} · {copy['timeout_title']}",
+            summary=copy["timeout_summary"],
+            actions=copy["timeout_actions"],
+            actions_heading=copy["heading"],
         )
     except Exception as exc:
         elapsed_ms = int((time.perf_counter() - started) * 1000)
         LOGGER.error("Specialist task failed after %d ms: %s: %s", elapsed_ms, type(exc).__name__, exc)
         return format_structured_reply(
-            title="PantryGo · fuente no disponible",
-            summary=f"Could not complete that request right now ({type(exc).__name__}).",
-            actions=["Try again in a few seconds with a concrete input."],
-            model=cfg["model_id"] or "error-guard",
-            latency_ms=elapsed_ms,
-            status="fallback_error",
+            title=f"{name} · {copy['error_title']}",
+            summary=copy["error_summary"].format(err=type(exc).__name__),
+            actions=copy["error_actions"],
+            actions_heading=copy["heading"],
         )
 
 
@@ -259,7 +307,7 @@ def build_agent_kwargs() -> dict:
     port = _int_env("AGENT_PORT", _int_env("PORT", 8001))
     raw_endpoint = os.getenv("AGENT_ENDPOINT", "").strip()
     kwargs: dict = {
-        "name": os.getenv("AGENT_NAME", "pantrygo"),
+        "name": agent_display_name(),
         "seed": seed or "shipmas-dev-seed-change-me",
         "port": port,
     }

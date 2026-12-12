@@ -75,14 +75,35 @@ class PantryTests(unittest.TestCase):
         with patch("agent.track_shipmas_user") as tracking:
             reply = asyncio.run(agent.handle_user_query("pollo", worker=slow, sla_seconds=0.02, track_usage=False))
             empty = asyncio.run(agent.handle_user_query(" ", track_usage=True))
-        self.assertIn("fallback_timeout", reply)
+        self.assertIn("consulta interrumpida", reply)
         self.assertEqual(empty, "")
         tracking.assert_not_called()
 
-    def test_needs_input_status_preserved(self):
-        reply = asyncio.run(agent.handle_user_query("anything", track_usage=False))
-        self.assertIn("status: needs_input", reply)
-        self.assertNotIn("Next actions", reply)
+    def test_needs_input_reply_asks_for_ingredients(self):
+        en_reply = asyncio.run(agent.handle_user_query("anything", track_usage=False))
+        self.assertIn("Enter up to 8 ingredients", en_reply)
+        self.assertNotIn("status:", en_reply)
+        self.assertNotIn("Next actions", en_reply)
+
+        es_reply = asyncio.run(agent.handle_user_query("hola", track_usage=False))
+        self.assertIn("Escribe hasta 8 ingredientes", es_reply)
+        self.assertNotIn("status:", es_reply)
+
+    def test_agent_replies_in_detected_language_and_defaults_to_english(self):
+        self.assertEqual(meal_tools.detect_message_lang("chicken, rice, garlic"), "en")
+        self.assertEqual(meal_tools.detect_message_lang("hello"), "en")
+        self.assertEqual(meal_tools.detect_message_lang("tengo pollo arroz y salsa de tomate"), "es")
+        self.assertEqual(meal_tools.detect_message_lang("tenho frango, arroz e alho"), "pt")
+        self.assertEqual(meal_tools.detect_message_lang("j'ai poulet, riz et ail"), "fr")
+
+        with patch("meal_tools._get_json", side_effect=[{"meals": [{"idMeal": "90001"}]}, {"meals": [MEAL]}]):
+            en_reply = asyncio.run(agent.handle_user_query("I have chicken, rice and garlic", track_usage=False))
+        self.assertTrue(en_reply.startswith("### Pantry\n"))
+        self.assertIn("Matched:", en_reply)
+        self.assertIn("Missing:", en_reply)
+        self.assertIn("Confirm quantities and review the full recipe.", en_reply)
+        self.assertIn("https://pantry-go-ochre.vercel.app/app.html?recipe=90001#recipes", en_reply)
+        self.assertNotIn("status:", en_reply)
 
     def test_agent_accepts_ingredients_in_a_sentence_without_commas(self):
         meal = {**MEAL, "strIngredient4": "Tomato Sauce"}
@@ -92,6 +113,18 @@ class PantryTests(unittest.TestCase):
         self.assertEqual(result["status"], "completed")
         self.assertEqual(result["pantry"], ["chicken_breast", "rice", "tomato_sauce"])
         self.assertIn("Tomato Sauce", [item["name"] for item in result["matched"]])
+        self.assertEqual(result["source_url"], "https://www.themealdb.com/meal/90001")
+
+        async def worker(_text):
+            return result
+
+        with patch.dict(os.environ, {"AGENT_NAME": "PantryGo"}):
+            reply = asyncio.run(agent.handle_user_query("pollo", worker=worker, track_usage=False))
+        self.assertTrue(reply.startswith("### Pantry\n"))
+        self.assertIn("https://pantry-go-ochre.vercel.app/app.html?recipe=90001#recipes", reply)
+        self.assertNotIn("https://www.themealdb.com/", reply)
+        self.assertNotIn("status:", reply)
+        self.assertNotIn("latency:", reply)
 
     def test_user_counter_hashes_sender_and_uses_correct_project(self):
         with patch.dict(os.environ, {"MS_PROJECT_ID": "pantrygo-143110", "MS_INGEST_KEY": "fixture-ingest-key"}):

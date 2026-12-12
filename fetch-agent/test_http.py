@@ -103,6 +103,25 @@ class HttpTests(unittest.TestCase):
         endpoint.send_response.assert_called_once_with(503)
         self.assertNotIn("fixture failure", endpoint.wfile.getvalue().decode())
 
+    def test_recipe_link_lookup_returns_the_requested_recipe_or_not_found(self):
+        payload = {"recipe_id": "53453", "query": "pollo, arroz", "lang": "es"}
+        recipe = {"id": "53453", "recipe_name": "Fixture recipe"}
+        with patch.object(recipes, "find_meal_by_id", new=AsyncMock(side_effect=[recipe, None])) as lookup:
+            found = self.request(recipes, payload)
+            found.do_POST()
+            found.send_response.assert_called_once_with(200)
+            self.assertEqual(json.loads(found.wfile.getvalue()), {"recipe": recipe})
+            lookup.assert_awaited_once_with("53453", "pollo, arroz")
+
+            missing = self.request(recipes, {"recipe_id": "999999"})
+            missing.do_POST()
+            missing.send_response.assert_called_once_with(404)
+
+            invalid = self.request(recipes, {"recipe_id": "https://example.com"})
+            invalid.do_POST()
+            invalid.send_response.assert_called_once_with(400)
+            self.assertEqual(lookup.await_count, 2)
+
     def test_products_endpoint_returns_openfoodfacts_results(self):
         endpoint = self.request(products, {"query": "chicken", "lang": "en"})
         mocked = AsyncMock(return_value={"status": "completed", "products": [{"code": "99", "name": "Chicken"}], "latency_ms": 40})
@@ -291,7 +310,7 @@ class HttpTests(unittest.TestCase):
 
         self.assertTrue(res["registered"])
         self.assertTrue(res["attempted"])
-        self.assertEqual(captured["name"], "PantryGo")
+        self.assertEqual(captured["name"], "Pantry")
         self.assertEqual(captured["endpoint"], "https://pantry-go-ochre.vercel.app/api/agent")
         self.assertTrue(captured["active"])
 

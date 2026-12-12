@@ -13,7 +13,7 @@ try:
 except ImportError:
     pass
 
-from agent import is_placeholder_seed, normalize_agent_endpoint
+from agent import agent_display_name, is_placeholder_seed, normalize_agent_endpoint
 
 DESCRIPTION = (
     "PantryGo matches ingredients you already have at home against real recipes, "
@@ -38,8 +38,7 @@ def main() -> int:
     )
     args = parser.parse_args()
 
-    raw_name = os.getenv("AGENT_NAME", "PantryGo").strip() or "PantryGo"
-    name = "PantryGo" if raw_name.lower() == "pantrygo" else raw_name
+    name = agent_display_name()
     seed = (os.getenv("AGENT_SEED") or os.getenv("AGENT_SEED_PHRASE") or "").strip()
     api_key = (os.getenv("AGENTVERSE_KEY") or os.getenv("AGENTVERSE_API_KEY") or "").strip()
     raw_endpoint = (args.endpoint or "").strip()

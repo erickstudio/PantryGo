@@ -2,12 +2,13 @@
 
 import asyncio
 import json
+import re
 import sys
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fetch-agent"))
-from meal_tools import find_meal, normalize_lang
+from meal_tools import find_meal, find_meal_by_id, normalize_lang
 from providers import search_edamam_recipes, search_openfoodfacts
 
 
@@ -17,24 +18,28 @@ _ERRORS = {
         "ctype": "Se requiere application/json.",
         "bad_query": "Escribe una lista de ingredientes de hasta 600 caracteres.",
         "unavailable": "La fuente de recetas no respondió. Intenta de nuevo en unos segundos.",
+        "not_found": "No encontramos esa receta.",
     },
     "en": {
         "method": "Use POST with an ingredients list.",
         "ctype": "application/json is required.",
         "bad_query": "Enter an ingredients list of up to 600 characters.",
         "unavailable": "The recipe provider did not respond. Try again in a few seconds.",
+        "not_found": "We couldn't find that recipe.",
     },
     "pt": {
         "method": "Use POST com uma lista de ingredientes.",
         "ctype": "application/json é obrigatório.",
         "bad_query": "Escreva uma lista de ingredientes de até 600 caracteres.",
         "unavailable": "A fonte de receitas não respondeu. Tente novamente em alguns segundos.",
+        "not_found": "Não encontramos essa receita.",
     },
     "fr": {
         "method": "Utilisez POST avec une liste d'ingrédients.",
         "ctype": "application/json est requis.",
         "bad_query": "Saisissez une liste d'ingrédients de 600 caractères maximum.",
         "unavailable": "La source de recettes n'a pas répondu. Réessayez dans quelques secondes.",
+        "not_found": "Cette recette est introuvable.",
     },
 }
 
@@ -116,14 +121,24 @@ class handler(BaseHTTPRequestHandler):
             if not isinstance(payload, dict):
                 raise ValueError("Invalid payload")
             lang = normalize_lang(payload.get("lang"))
-            query = payload.get("query")
-            if not isinstance(query, str) or not 1 <= len(query.strip()) <= 600:
+            recipe_id = payload.get("recipe_id")
+            if recipe_id is not None and (not isinstance(recipe_id, str) or not re.fullmatch(r"[0-9]{1,12}", recipe_id)):
+                raise ValueError("Invalid recipe ID")
+            query = payload.get("query", "")
+            if not isinstance(query, str) or len(query.strip()) > 600 or (recipe_id is None and not query.strip()):
                 raise ValueError("Invalid query")
             include_all_apis = bool(payload.get("include_all_apis", True))
         except (ValueError, UnicodeError):
             self.respond(400, {"error": _ERRORS[lang]["bad_query"]})
             return
         try:
+            if recipe_id is not None:
+                recipe = asyncio.run(asyncio.wait_for(find_meal_by_id(recipe_id, query), timeout=12))
+                if recipe is None:
+                    self.respond(404, {"error": _ERRORS[lang]["not_found"]})
+                else:
+                    self.respond(200, {"recipe": recipe})
+                return
             result = asyncio.run(
                 asyncio.wait_for(_lookup_all(query, lang, include_all_apis), timeout=12)
             )

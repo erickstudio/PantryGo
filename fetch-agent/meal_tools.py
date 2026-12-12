@@ -151,6 +151,63 @@ _EXCLUSION_RE = re.compile(
 )
 
 
+_LANG_HINTS = {
+    "en": (
+        "i have", "chicken", "rice", "garlic", "onion", "tomato", "cheese",
+        "egg", "eggs", "potato", "potatoes", "milk", "hello", "hi", "cook",
+        "recipe", "recipes", "what", "can", "with", "without", "tomato sauce",
+    ),
+    "es": (
+        "tengo", "pollo", "ajo", "salsa", "cebolla", "queso", "huevo", "huevos",
+        "papa", "papas", "patata", "patatas", "leche", "hola", "cocinar",
+        "receta", "recetas", "puedo", "quiero", "sin", "con", "calabacin",
+        "limon", "atun", "brocoli", "espinaca", "salsa de tomate",
+    ),
+    "pt": (
+        "tenho", "frango", "alho", "molho", "cebola", "queijo", "ovo", "ovos",
+        "batata", "batatas", "leite", "ola", "cozinhar", "receita", "receitas",
+        "posso", "sem", "abobrinha", "limao", "atum", "brocolis", "nao",
+        "molho de tomate",
+    ),
+    "fr": (
+        "j ai", "poulet", "riz", "ail", "oignon", "oignons", "fromage",
+        "oeuf", "oeufs", "pomme", "pommes", "lait", "bonjour", "salut",
+        "cuisiner", "recette", "recettes", "puis", "veux", "sans", "avec",
+        "courgette", "citron", "thon", "sauce tomate",
+    ),
+}
+
+
+def detect_message_lang(text: str, default: str = "en") -> str:
+    """Detect user message language across en/es/pt/fr, defaulting to English."""
+    raw = str(text or "")
+    if not raw.strip():
+        return default
+    scores = {code: 0 for code in ("en", "es", "pt", "fr")}
+    if any(ch in raw for ch in ("¿", "¡", "ñ", "Ñ")):
+        scores["es"] += 2
+    if any(ch in raw for ch in ("ç", "ã", "õ", "Ç", "Ã", "Õ")):
+        scores["pt"] += 2
+
+    norm = normalize(raw)
+    tokens = set(re.findall(r"[a-z]+", norm))
+    for code, hints in _LANG_HINTS.items():
+        for hint in hints:
+            if " " in hint:
+                if re.search(rf"\b{re.escape(hint)}\b", norm):
+                    scores[code] += 2
+            elif hint in tokens:
+                scores[code] += 1
+
+    best_lang = default
+    best_score = scores.get(default, 0)
+    for code in ("en", "es", "pt", "fr"):
+        if scores[code] > best_score:
+            best_score = scores[code]
+            best_lang = code
+    return best_lang if best_score > 0 else default
+
+
 def normalize_lang(lang: str | None) -> str:
     code = str(lang or "es").strip().lower().split("-")[0].split("_")[0]
     return code if code in SUPPORTED_LANGS else "es"
@@ -330,6 +387,7 @@ async def find_meals(
     lang: str = "es",
     max_recipes: int = 6,
     relaxed: bool = False,
+    recipe_page: str = "",
 ) -> dict:
     """Search TheMealDB and return up to `max_recipes` ranked complete recipes."""
     started = time.perf_counter()
@@ -397,7 +455,8 @@ async def find_meals(
 
     have = ", ".join(display(item) for item in top["matched"]) or msgs["none_confirmed"]
     missing = ", ".join(display(item) for item in top["missing"]) or msgs["none_missing"]
-    text = msgs["summary"].format(title=title, have=have, missing=missing, source=source)
+    recipe_link = f"{recipe_page}?recipe={top['id']}#recipes" if recipe_page else source
+    text = msgs["summary"].format(title=title, have=have, missing=missing, source=recipe_link)
 
     return {
         "text": text,
@@ -423,5 +482,19 @@ async def find_meals(
     }
 
 
-async def find_meal(user_text: str, *, history=None, lang: str = "es", relaxed: bool = False) -> dict:
-    return await find_meals(user_text, lang=lang, max_recipes=3, relaxed=relaxed)
+async def find_meal(
+    user_text: str, *, history=None, lang: str = "es", relaxed: bool = False, recipe_page: str = ""
+) -> dict:
+    return await find_meals(user_text, lang=lang, max_recipes=3, relaxed=relaxed, recipe_page=recipe_page)
+
+
+async def find_meal_by_id(meal_id: str, pantry_text: str = "") -> dict | None:
+    response = await asyncio.to_thread(_get_json, "lookup.php", {"i": meal_id})
+    meals = response.get("meals")
+    if not isinstance(meals, list):
+        return None
+    for meal in meals:
+        if isinstance(meal, dict) and str(meal.get("idMeal")) == meal_id and ingredients_of(meal):
+            match = compare_pantry(meal, extract_pantry_from_message(pantry_text))
+            return _serialize_meal(meal, match)
+    return None
