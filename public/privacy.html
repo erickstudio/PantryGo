@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Política de privacidad y fuentes externas de PantryGo.">
+  <title>Privacidad — PantryGo</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/i18n.js" defer></script>
+  <script src="/privacy.js" defer></script>
+  <script defer src="https://app.merryshipmas.com/u.js" data-project="pantrygo-143110"></script>
+</head>
+<body class="landing-body">
+  <div class="hero-wash">
+    <div class="container">
+      <header class="landing-header">
+        <a href="/" class="brand-link" aria-label="PantryGo">PantryGo</a>
+        <div class="header-actions">
+          <select id="privacy-lang-select" class="lang-select" aria-label="Idioma">
+            <option value="es">ES</option>
+            <option value="en">EN</option>
+            <option value="pt">PT</option>
+            <option value="fr">FR</option>
+          </select>
+          <a href="/app.html" class="btn btn-primary btn-sm" data-i18n="privacyOpenApp">Abrir asistente</a>
+        </div>
+      </header>
+    </div>
+  </div>
+
+  <main class="container privacy-main">
+    <header class="privacy-header">
+      <h1 data-i18n="privacyHeading">Política de privacidad y fuentes externas</h1>
+      <p class="hero-lead" data-i18n="privacyLead">
+        Cómo trata PantryGo tus ingredientes, tu idioma y las consultas a servicios de terceros.
+      </p>
+      <p class="muted-note" data-i18n="privacyUpdated">Última actualización: diciembre de 2026</p>
+    </header>
+
+    <section class="privacy-card" aria-labelledby="privacy-local-heading">
+      <h2 id="privacy-local-heading" data-i18n="privacyLocalTitle">Preferencias e ingredientes en tu dispositivo</h2>
+      <p data-i18n="privacyLocalBody">
+        El idioma seleccionado y los ingredientes que añades manualmente se guardan únicamente en el almacenamiento local de tu navegador para recordar tu sesión.
+      </p>
+    </section>
+
+    <section class="privacy-card" aria-labelledby="privacy-third-heading">
+      <h2 id="privacy-third-heading" data-i18n="privacyThirdTitle">Servicios y APIs de terceros</h2>
+      <p data-i18n="privacyThirdBody">
+        Para buscar recetas, información de productos, análisis nutricional y respuestas culinarias inteligentes, PantryGo consulta servicios externos según la acción que realices:
+      </p>
+      <ul id="privacy-providers-list" class="privacy-providers"></ul>
+    </section>
+
+    <section class="privacy-card" aria-labelledby="privacy-device-heading">
+      <h2 id="privacy-device-heading" data-i18n="privacyVoiceCamTitle">Cámara, micrófono y analítica básica</h2>
+      <p data-i18n="privacyVoiceCamBody">
+        El reconocimiento de voz y el escaneo de códigos de barras se procesan desde tu navegador solo cuando los activas explícitamente. Usamos medición agregada sin guardar tu despensa personal en servidor.
+      </p>
+    </section>
+
+    <div class="cta-row">
+      <a href="/" class="btn btn-ghost" data-i18n="privacyBackHome">Volver al inicio</a>
+      <a href="/app.html" class="btn btn-primary" data-i18n="privacyOpenApp">Abrir asistente</a>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span class="footer-brand">PantryGo</span>
+      <a href="/" class="footer-link" data-i18n="privacyBackHome">Volver al inicio</a>
+    </div>
+  </footer>
+</body>
+</html>
