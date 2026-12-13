@@ -14,12 +14,15 @@ import fetch_users_ping
 import llm_client
 import meal_tools
 import providers
+import rate_limiter
 
 
 MEAL = {"idMeal": "90001", "strMeal": "Fixture chicken and rice", "strIngredient1": "chicken breasts", "strMeasure1": "2", "strIngredient2": "rice", "strMeasure2": "1 cup", "strIngredient3": "garlic", "strMeasure3": "", "strIngredient4": "onion", "strMeasure4": "1"}
 
 
 class PantryTests(unittest.TestCase):
+    def setUp(self):
+        rate_limiter.reset_limiter()
     def test_spanish_query_and_accent_normalization(self):
         self.assertEqual(meal_tools.parse_pantry("Tengo pollo, arroz y ajo. ¿Qué puedo cocinar?"), ["chicken_breast", "rice", "garlic"])
         self.assertEqual(meal_tools.parse_pantry("atún, brócoli"), ["tuna", "broccoli"])
@@ -214,12 +217,12 @@ class PantryTests(unittest.TestCase):
         self.assertIn("Disponibles :", fr_res["text"])
 
     def test_edamam_recipes_handles_missing_key_auth_error_and_hits(self):
-        with patch.dict(os.environ, {"RAPIDAPI_KEY": ""}):
+        with patch.dict(os.environ, {"EDAMAM_RECIPES_ENABLED": "true", "RAPIDAPI_KEY": ""}):
             unconfigured = asyncio.run(providers.search_edamam_recipes(["chicken_breast"], "chicken"))
         self.assertEqual(unconfigured["status"], "not_configured")
 
         err_401 = urllib.error.HTTPError("https://example.com", 401, "Unauthorized", {}, io.BytesIO(b"{}"))
-        with patch.dict(os.environ, {"RAPIDAPI_KEY": "fixture-key"}):
+        with patch.dict(os.environ, {"EDAMAM_RECIPES_ENABLED": "true", "RAPIDAPI_KEY": "fixture-key"}):
             with patch("providers._http_get_json", side_effect=err_401):
                 auth_fail = asyncio.run(providers.search_edamam_recipes(["chicken_breast"], "chicken"))
         self.assertEqual(auth_fail["status"], "auth_error")
@@ -248,7 +251,7 @@ class PantryTests(unittest.TestCase):
                 }
             ]
         }
-        with patch.dict(os.environ, {"RAPIDAPI_KEY": "fixture-key"}):
+        with patch.dict(os.environ, {"EDAMAM_RECIPES_ENABLED": "true", "RAPIDAPI_KEY": "fixture-key"}):
             with patch("providers._http_get_json", return_value=sample_payload):
                 ok_res = asyncio.run(providers.search_edamam_recipes(["chicken_breast"], "chicken"))
         self.assertEqual(ok_res["status"], "completed")
@@ -257,7 +260,7 @@ class PantryTests(unittest.TestCase):
         self.assertEqual(len(ok_res["recipes"][0]["missing"]), 1)
 
     def test_edamam_nutrition_handles_auth_error_and_valid_response(self):
-        with patch.dict(os.environ, {"RAPIDAPI_KEY": ""}):
+        with patch.dict(os.environ, {"EDAMAM_NUTRITION_ENABLED": "true", "RAPIDAPI_KEY": ""}):
             unconfigured = asyncio.run(providers.analyze_edamam_nutrition("100g chicken"))
         self.assertEqual(unconfigured["status"], "not_configured")
 
@@ -271,7 +274,7 @@ class PantryTests(unittest.TestCase):
                 "PROCNT": {"label": "Protein", "quantity": 31.02, "unit": "g"},
             },
         }
-        with patch.dict(os.environ, {"RAPIDAPI_KEY": "fixture-key"}):
+        with patch.dict(os.environ, {"EDAMAM_NUTRITION_ENABLED": "true", "RAPIDAPI_KEY": "fixture-key"}):
             with patch("providers._http_get_json", return_value=sample_nut):
                 res = asyncio.run(providers.analyze_edamam_nutrition("100g chicken breast"))
         self.assertEqual(res["status"], "completed")
@@ -412,7 +415,8 @@ class PantryTests(unittest.TestCase):
         asi_cfg = {"provider": "asi1", "api_key": "fixture-key", "base_url": "https://api.asi1.ai/v1", "model_id": "asi1-mini"}
         llm_reply = {"text": "Te recomiendo Garlic Chicken.", "model": "asi1-mini", "provider": "asi1", "latency_ms": 40}
 
-        with patch("culinary_agent.find_meals", return_value=meal_mock), \
+        with patch.dict(os.environ, {"GEMINI_ENABLED": "false", "EDAMAM_RECIPES_ENABLED": "false"}, clear=False), \
+             patch("culinary_agent.find_meals", return_value=meal_mock), \
              patch("culinary_agent.search_edamam_recipes", return_value=edamam_mock), \
              patch("culinary_agent.search_openfoodfacts", return_value=off_mock), \
              patch("culinary_agent.resolve_llm_config", return_value=asi_cfg), \

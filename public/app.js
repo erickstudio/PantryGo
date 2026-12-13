@@ -687,8 +687,14 @@
     nutritionResultsEl.replaceChildren();
     if (!data) return;
 
-    if (data.status === 'auth_error' || data.status === 'not_configured' || data.status === 'unavailable' || data.status === 'rate_limited') {
-      nutritionResultsEl.append(element('p', copy.nutritionUnavailable, 'notice-box'));
+    if (
+      data.status === 'disabled'
+      || data.status === 'auth_error'
+      || data.status === 'not_configured'
+      || data.status === 'unavailable'
+      || data.status === 'rate_limited'
+    ) {
+      nutritionResultsEl.append(element('p', data.message || copy.nutritionUnavailable, 'notice-box'));
       return;
     }
     if (data.status !== 'completed') {
@@ -751,9 +757,12 @@
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || copy.genericErr);
 
+      const fullReply = data.mode_notice
+        ? `${data.reply || ''}\n\n${data.mode_notice}`.trim()
+        : (data.reply || '');
       chatHistory.push({
         role: 'assistant',
-        content: data.reply || '',
+        content: fullReply,
       });
       if (Array.isArray(data.recipes) && data.recipes.length) {
         currentRecipes = data.recipes;

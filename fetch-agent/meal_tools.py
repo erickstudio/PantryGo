@@ -12,6 +12,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from rate_limiter import reserve_provider_call
+
 
 SUPPORTED_LANGS = ("es", "en", "pt", "fr")
 
@@ -396,7 +398,9 @@ async def find_meals(
             "recipes": [],
         }
 
-    limit = min(6, max(1, int(max_recipes)))
+    limit = min(3, max(1, int(max_recipes)))
+    if not reserve_provider_call("themealdb")["allowed"]:
+        raise RuntimeError("TheMealDB budget limit reached")
     listing = await asyncio.to_thread(_get_json, "filter.php", {"i": pantry[0]})
     candidates = listing.get("meals") or []
     if not isinstance(candidates, list):
@@ -410,12 +414,16 @@ async def find_meals(
         if len(ids) == limit:
             break
 
+    allowed_ids = [code for code in ids if reserve_provider_call("themealdb")["allowed"]]
+    if not allowed_ids and ids:
+        raise RuntimeError("TheMealDB budget limit reached")
+
     replies = await asyncio.gather(
-        *[asyncio.to_thread(_get_json, "lookup.php", {"i": code}) for code in ids],
+        *[asyncio.to_thread(_get_json, "lookup.php", {"i": code}) for code in allowed_ids],
         return_exceptions=True,
     )
     meals = []
-    for code, reply in zip(ids, replies):
+    for code, reply in zip(allowed_ids, replies):
         if isinstance(reply, Exception):
             continue
         details = reply.get("meals") or []
@@ -481,6 +489,8 @@ async def find_meal(
 
 
 async def find_meal_by_id(meal_id: str, pantry_text: str = "") -> dict | None:
+    if not reserve_provider_call("themealdb")["allowed"]:
+        raise RuntimeError("TheMealDB budget limit reached")
     response = await asyncio.to_thread(_get_json, "lookup.php", {"i": meal_id})
     meals = response.get("meals")
     if not isinstance(meals, list):

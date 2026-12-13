@@ -37,6 +37,16 @@
       },
     },
     {
+      name: 'Google Gemini',
+      url: 'https://ai.google.dev/',
+      desc: {
+        es: 'Asistencia opcional de solo texto con ingredientes normalizados y recetas permitidas (sin audio, historial completo ni datos personales).',
+        en: 'Optional text-only assistance using normalized ingredients and allowed recipes (no audio, full chat history, or personal data).',
+        pt: 'Assistência opcional apenas em texto com ingredientes normalizados e receitas permitidas (sem áudio ou dados pessoais).',
+        fr: 'Assistance textuelle optionnelle utilisant uniquement des ingrédients normalisés et recettes autorisées (sans audio ni données personnelles).',
+      },
+    },
+    {
       name: 'Fetch.ai / ASI:One',
       url: 'https://asi1.ai/',
       desc: {

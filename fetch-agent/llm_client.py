@@ -13,6 +13,13 @@ import urllib.error
 import urllib.request
 from typing import Any
 
+from rate_limiter import gemini_enabled, set_gemini_cooldown
+
+DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite"
+DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+GEMINI_MAX_OUTPUT_TOKENS = 384
+GEMINI_MAX_TIMEOUT_SECONDS = 8.0
+
 DEFAULT_ASI_ONE_BASE_URL = "https://api.asi1.ai/v1"
 DEFAULT_ASI_ONE_MODEL = "asi1-mini"
 DEFAULT_NEBIUS_BASE_URL = "https://api.tokenfactory.nebius.com/v1"
@@ -24,11 +31,34 @@ DEFAULT_SYSTEM_PROMPT = (
 )
 
 _PLACEHOLDERS = {
+    "your-gemini-api-key",
     "your-asi-one-api-key",
     "your-nebius-api-key",
     "your-active-nebius-model-id",
     "your-openai-api-key",
 }
+
+
+class GeminiRateLimitError(RuntimeError):
+    """Raised when Google AI returns HTTP 429; triggers shared cooldown."""
+
+    def __init__(self, retry_after: int = 60, *, daily_exhausted: bool = False) -> None:
+        self.retry_after = max(60, int(retry_after or 60))
+        self.daily_exhausted = bool(daily_exhausted)
+        super().__init__("Gemini quota limit reached")
+
+
+def _find_env_ci(*names: str) -> str:
+    for name in names:
+        val = os.getenv(name, "").strip()
+        if val and val not in _PLACEHOLDERS:
+            return val
+    wanted = {name.upper() for name in names}
+    for key, val in os.environ.items():
+        cleaned = str(val or "").strip()
+        if key.strip().upper() in wanted and cleaned and cleaned not in _PLACEHOLDERS:
+            return cleaned
+    return ""
 
 
 def _clean_env(name: str, default: str = "") -> str:
@@ -49,7 +79,28 @@ def _float_env(name: str, default: float) -> float:
         return default
 
 
+def resolve_gemini_config() -> dict[str, Any]:
+    """Resolve Google AI Studio / Gemini config from GEMINI_API_KEY or GEMINI_AI."""
+    return {
+        "provider": "gemini",
+        "enabled": gemini_enabled(),
+        "api_key": _find_env_ci("GEMINI_API_KEY", "GEMINI_AI"),
+        "model_id": _clean_env("GEMINI_MODEL", DEFAULT_GEMINI_MODEL),
+        "base_url": _clean_env("GEMINI_BASE_URL", DEFAULT_GEMINI_BASE_URL).rstrip("/"),
+    }
+
+
 def resolve_llm_config() -> dict[str, str]:
+    forced = _clean_env("LLM_PROVIDER").lower()
+    if forced == "gemini" or (gemini_enabled() and _find_env_ci("GEMINI_API_KEY", "GEMINI_AI")):
+        gcfg = resolve_gemini_config()
+        return {
+            "provider": "gemini",
+            "api_key": str(gcfg["api_key"]),
+            "base_url": str(gcfg["base_url"]),
+            "model_id": str(gcfg["model_id"]),
+        }
+
     asi_key = _clean_env("ASI_ONE_API_KEY")
     nebius_key = _clean_env("NEBIUS_API_KEY")
     openai_key = _clean_env("OPENAI_API_KEY")
@@ -179,5 +230,86 @@ def complete_sync(
         "text": content or "Done. Reply with a follow-up task if you need another step.",
         "model": data.get("model") or cfg["model_id"],
         "provider": cfg["provider"],
+        "latency_ms": latency_ms,
+    }
+
+
+def complete_gemini_sync(
+    prompt_text: str,
+    *,
+    system_prompt: str,
+    timeout_seconds: float | None = None,
+    max_output_tokens: int = GEMINI_MAX_OUTPUT_TOKENS,
+) -> dict[str, Any]:
+    """Single-turn text-only generateContent call to Google Gemini (no tools, no retries)."""
+    started = time.perf_counter()
+    cfg = resolve_gemini_config()
+    if not cfg["enabled"] or not cfg["api_key"]:
+        raise RuntimeError("Gemini is not enabled or configured")
+
+    timeout = min(
+        GEMINI_MAX_TIMEOUT_SECONDS,
+        max(1.0, float(timeout_seconds if timeout_seconds is not None else GEMINI_MAX_TIMEOUT_SECONDS)),
+    )
+    capped_tokens = min(GEMINI_MAX_OUTPUT_TOKENS, max(32, int(max_output_tokens)))
+    body = {
+        "systemInstruction": {"parts": [{"text": str(system_prompt or "").strip()}]},
+        "contents": [{"role": "user", "parts": [{"text": str(prompt_text or "").strip()}]}],
+        "generationConfig": {
+            "temperature": 0.2,
+            "maxOutputTokens": capped_tokens,
+            "thinkingConfig": {"thinkingLevel": "minimal"},
+        },
+    }
+    url = f"{cfg['base_url']}/models/{cfg['model_id']}:generateContent"
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json",
+            "x-goog-api-key": str(cfg["api_key"]),
+        },
+        method="POST",
+    )
+
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        err_body = ""
+        try:
+            err_body = exc.read().decode("utf-8", errors="replace")[:300]
+        except Exception:
+            pass
+        if exc.code == 429:
+            retry_header = ""
+            try:
+                retry_header = str(exc.headers.get("Retry-After") or "").strip() if exc.headers else ""
+            except Exception:
+                retry_header = ""
+            try:
+                retry_after = max(60, int(float(retry_header))) if retry_header else 60
+            except ValueError:
+                retry_after = 60
+            lower_err = err_body.lower()
+            daily_exhausted = any(tok in lower_err for tok in ("per_day", "per day", "rpd", "daily"))
+            set_gemini_cooldown(retry_after, daily_exhausted=daily_exhausted)
+            raise GeminiRateLimitError(retry_after, daily_exhausted=daily_exhausted) from exc
+        raise RuntimeError(f"Gemini HTTP {exc.code}") from exc
+
+    latency_ms = max(1, int((time.perf_counter() - started) * 1000))
+    candidates = data.get("candidates") or []
+    text_parts: list[str] = []
+    if candidates:
+        parts = ((candidates[0].get("content") or {}).get("parts") or [])
+        for part in parts:
+            if isinstance(part, dict) and not part.get("thought") and isinstance(part.get("text"), str):
+                text_parts.append(part["text"])
+
+    content = "\n".join(text_parts).strip()
+    return {
+        "text": content,
+        "model": str(cfg["model_id"]),
+        "provider": "gemini",
         "latency_ms": latency_ms,
     }

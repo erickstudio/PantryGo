@@ -6,7 +6,7 @@ from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "fetch-agent"))
-from llm_client import resolve_llm_config
+from llm_client import resolve_gemini_config, resolve_llm_config
 from meal_tools import SUPPORTED_LANGS
 from providers import provider_capabilities
 
@@ -17,6 +17,7 @@ class handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         cfg = resolve_llm_config()
+        gcfg = resolve_gemini_config()
         handle = os.getenv("NEXT_PUBLIC_FETCH_HANDLE", "").strip().lstrip("@")
         address = os.getenv("FETCH_AGENT_ADDRESS", "").strip()
         valid_handle = handle if handle and handle != "your-agent-handle" else ""
@@ -29,9 +30,10 @@ class handler(BaseHTTPRequestHandler):
             "languages": list(SUPPORTED_LANGS),
             "providers": provider_capabilities(),
             "agent": {
-                "llm_provider": cfg["provider"],
-                "llm_configured": bool(cfg.get("api_key") and cfg.get("model_id")),
-                "llm_model": cfg.get("model_id") or "",
+                "llm_provider": "gemini" if gcfg["enabled"] else cfg["provider"],
+                "llm_configured": bool((gcfg["enabled"] and gcfg["api_key"]) or (cfg.get("api_key") and cfg.get("model_id"))),
+                "llm_model": gcfg["model_id"] if gcfg["enabled"] else (cfg.get("model_id") or ""),
+                "gemini_enabled": bool(gcfg["enabled"]),
                 "fetch_handle": valid_handle,
                 "asi1_url": f"https://asi1.ai/ai/{urllib.parse.quote(valid_handle, safe='')}" if valid_handle else "",
                 "agentverse_address": valid_address,

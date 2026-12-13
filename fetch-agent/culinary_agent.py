@@ -1,4 +1,4 @@
-"""Grounded conversational culinary AI agent orchestrating PantryGo's APIs and ASI:One."""
+"""Grounded culinary assistant orchestrating PantryGo data with strict Gemini budgeting."""
 
 from __future__ import annotations
 
@@ -8,7 +8,14 @@ import re
 import time
 from typing import Any
 
-from llm_client import complete_sync, resolve_llm_config
+from llm_client import (
+    GEMINI_MAX_OUTPUT_TOKENS,
+    GeminiRateLimitError,
+    complete_gemini_sync,
+    complete_sync,
+    resolve_gemini_config,
+    resolve_llm_config,
+)
 from meal_tools import (
     LOOKUP,
     extract_pantry_from_message,
@@ -17,61 +24,96 @@ from meal_tools import (
     normalize_lang,
 )
 from providers import analyze_edamam_nutrition, search_edamam_recipes, search_openfoodfacts
-
+from rate_limiter import (
+    edamam_nutrition_enabled,
+    edamam_recipes_enabled,
+    estimate_tokens,
+    flag_enabled,
+    gemini_enabled,
+    release_gemini_concurrency,
+    reserve_gemini_call,
+)
 
 _BARCODE_RE = re.compile(r"\b(\d{8,14})\b")
+_EXPLICIT_NUTRITION_RE = re.compile(
+    r"\b(calorias|caloría|calories|nutricion|nutrición|nutrition|nutrição|macros|proteina|protein|proteína|kcal)\b",
+    re.IGNORECASE,
+)
 _NUTRITION_RE = re.compile(
     r"(?:\b(calorias|caloría|calories|nutricion|nutrición|nutrition|nutrição|macros|proteina|protein|proteína|kcal)\b|"
     r"\b\d+(?:[.,]\d+)?\s*(?:g|kg|ml|l|oz|lb|cup|cups|tbsp|tsp|taza|tazas)\b)",
     re.IGNORECASE,
 )
 
+_STRIP_LINE_RE = re.compile(
+    r"(?:themealdb|open\s*food\s*facts|edamam|rapidapi|gemini|"
+    r"datos e im[aá]genes|data and imagery|dados e imagens|donn[eé]es et images|"
+    r"comparaci[oó]n por nombre|matched by name|compara[cç][aã]o por nome|comparaison par nom|"
+    r"\bstatus:\s*|\blatency:\s*|\bfuente:\s*|\bsource:\s*|\bapi\b)",
+    re.IGNORECASE,
+)
+
 _GROUNDING_PROMPTS = {
     "es": (
         "Eres el asistente de cocina de PantryGo. "
-        "Responde en español natural, cercano y conciso (máximo 130 palabras). "
-        "Basa tu respuesta ÚNICAMENTE en los datos reales proporcionados: "
-        "recomienda la mejor receta encontrada, menciona qué ingredientes ya tienes y cuáles faltan, "
-        "o resume los productos y valores nutricionales reales. Nunca menciones APIs ni inventes recetas, tiempos ni calorías."
+        "Responde en español natural y conciso (máximo 110 palabras). "
+        "Usa ÚNICAMENTE los datos verificados en JSON: recomienda la mejor receta o resume productos/valores reales, "
+        "indicando qué tienes y qué falta si aplica. "
+        "Nunca menciones APIs, fuentes externas, proveedores, modelos ni frases genéricas de origen o descargo al final."
     ),
     "en": (
-        "You are PantryGo's home-cooking assistant. "
-        "Reply in natural, warm, concise English (under 130 words). "
-        "Ground your reply STRICTLY in the provided real data: recommend the top matched recipe, "
-        "highlight ingredients already at home vs missing, or summarize real products/nutrition. "
-        "Never mention APIs or invent recipes, cook times, or calories."
+        "You are PantryGo's cooking assistant. "
+        "Reply in natural, concise English (under 110 words). "
+        "Use ONLY the verified JSON data: recommend the top matched recipe or summarize real products/nutrition, "
+        "noting what is at home vs missing when relevant. "
+        "Never mention APIs, external sources, providers, models, or generic closing disclaimers."
     ),
     "pt": (
         "Você é o assistente de cozinha do PantryGo. "
-        "Responda em português natural e conciso (máximo 130 palavras). "
-        "Baseie sua resposta APENAS nos dados reais recebidos: recomende a melhor receita, "
-        "indique o que já está em casa e o que falta, ou resuma produtos/nutrição reais. Nunca mencione APIs nem invente receitas ou calorias."
+        "Responda em português natural e conciso (máximo 110 palavras). "
+        "Use APENAS os dados verificados em JSON: recomende a melhor receita ou resuma produtos/nutrição reais, "
+        "indicando o que já há em casa e o que falta. "
+        "Nunca mencione APIs, fontes externas, provedores, modelos nem avisos genéricos no final."
     ),
     "fr": (
         "Vous êtes l'assistant cuisine de PantryGo. "
-        "Répondez en français naturel et concis (maximum 130 mots). "
-        "Appuyez-vous UNIQUEMENT sur les données réelles fournies : recommandez la meilleure recette, "
-        "indiquez les ingrédients disponibles et manquants, ou résumez les produits/valeurs réels. Ne mentionnez jamais d'API et n'inventez rien."
+        "Répondez en français naturel et concis (maximum 110 mots). "
+        "Utilisez UNIQUEMENT les données JSON vérifiées : recommandez la meilleure recette ou résumez produits/nutrition réels. "
+        "Ne mentionnez jamais d'API, de sources externes, de fournisseurs, de modèles ni de mentions génériques à la fin."
     ),
 }
 
 _NEED_INPUT_REPLIES = {
     "es": (
         "Cuéntame qué ingredientes tienes en casa (por ejemplo: «Tengo pollo, arroz y ajo»), "
-        "compárteme un código de barras EAN o pregúntame por una cantidad para nutrición (ej. «100g chicken breast»)."
+        "escanea o escribe un código de barras o indica una cantidad para consultar."
     ),
     "en": (
         "Tell me what ingredients you have at home (for example: \"I have chicken, rice and garlic\"), "
-        "share an EAN barcode, or ask about a measured ingredient for nutrition (e.g. \"100g chicken breast\")."
+        "share a barcode, or enter a measured ingredient."
     ),
     "pt": (
         "Diga quais ingredientes você tem em casa (ex.: «Tenho frango, arroz e alho»), "
-        "envie um código de barras EAN ou pergunte a nutrição com quantidade (ex.: «100g chicken breast»)."
+        "envie um código de barras ou informe uma quantidade."
     ),
     "fr": (
         "Indiquez-moi les ingrédients que vous avez (ex. « J'ai poulet, riz et ail »), "
-        "un code-barres EAN ou un ingrédient avec quantité (ex. « 100g chicken breast »)."
+        "un code-barres ou un ingrédient avec quantité."
     ),
+}
+
+_LIMIT_NOTICES = {
+    "es": "La IA de la demo está al límite por ahora. Todavía puedes ver recetas sin IA.",
+    "en": "Demo AI capacity is at its limit for now. You can still browse recipes without AI.",
+    "pt": "A IA da demonstração atingiu o limite por enquanto. Você ainda pode ver receitas sem IA.",
+    "fr": "L'IA de démonstration a atteint sa limite pour le moment. Vous pouvez toujours consulter les recettes sans IA.",
+}
+
+_DISABLED_NUTRITION_REPLIES = {
+    "es": "Análisis nutricional no disponible.",
+    "en": "Nutrition analysis unavailable.",
+    "pt": "Análise nutricional indisponível.",
+    "fr": "Analyse nutritionnelle indisponible.",
 }
 
 
@@ -84,12 +126,117 @@ def _merge_pantry(message: str, pantry_items: list[str] | None) -> list[str]:
         key = LOOKUP.get(norm)
         if key and key not in merged:
             merged.append(key)
+        if len(merged) == 12:
+            break
     for key in extract_pantry_from_message(message):
         if key not in merged:
             merged.append(key)
-        if len(merged) == 8:
+        if len(merged) == 12:
             break
     return merged
+
+
+def _sanitize_reply(text: str) -> str:
+    """Strip accidental generic source, provider, API, or status boilerplate lines."""
+    raw = str(text or "").strip()
+    if not raw:
+        return ""
+    kept: list[str] = []
+    for line in raw.splitlines():
+        cleaned = line.strip()
+        if not cleaned:
+            if kept and kept[-1] != "":
+                kept.append("")
+            continue
+        if _STRIP_LINE_RE.search(cleaned):
+            continue
+        kept.append(cleaned)
+    result = "\n".join(kept).strip()
+    return result or raw
+
+
+def _build_intent_flags(message: str, *, has_barcode: bool, wants_nutrition: bool) -> dict[str, bool]:
+    msg_norm = normalize(message)
+    return {
+        "wants_steps": any(w in msg_norm for w in ("paso", "pasos", "como", "prepar", "step", "steps", "how", "etape", "etapes", "modo")),
+        "wants_missing": any(w in msg_norm for w in ("falta", "faltan", "comprar", "missing", "buy", "manque", "manquent")),
+        "wants_nutrition": bool(wants_nutrition),
+        "has_barcode": bool(has_barcode),
+    }
+
+
+def _build_trimmed_gemini_prompt(
+    *,
+    resolved_lang: str,
+    system_prompt: str,
+    intent: dict[str, bool],
+    pantry: list[str],
+    recipes: list[dict[str, Any]],
+    products: list[dict[str, Any]],
+    nutrition: dict[str, Any] | None,
+    max_input_tokens: int = 1200,
+) -> tuple[str, int] | tuple[None, int]:
+    """Build strictly bounded normalized JSON context (<= 1200 input tokens, no raw PII/chat)."""
+    allow_edamam_gemini = flag_enabled("EDAMAM_ALLOW_GEMINI", False)
+    nut_summary = None
+    if allow_edamam_gemini and nutrition and nutrition.get("status") == "completed":
+        nut_summary = {
+            "calories": nutrition.get("calories"),
+            "total_weight_g": nutrition.get("total_weight_g"),
+            "nutrients": [
+                {"label": n.get("label"), "quantity": n.get("quantity"), "unit": n.get("unit")}
+                for n in (nutrition.get("nutrients") or [])[:5]
+            ],
+        }
+
+    def _recipe_entry(r: dict[str, Any], *, max_missing: int, max_steps: int) -> dict[str, Any]:
+        entry: dict[str, Any] = {
+            "name": str(r.get("recipe_name") or "")[:90],
+            "coverage_pct": round(float(r.get("coverage") or 0) * 100),
+            "matched": [str(m.get("name") or "")[:40] for m in (r.get("matched") or [])[:8]],
+            "missing": [
+                (f"{m['name']} ({m['measure']})" if m.get("measure") else str(m.get("name") or ""))[:55]
+                for m in (r.get("missing") or [])[:max_missing]
+            ],
+        }
+        if max_steps > 0 and r.get("steps"):
+            entry["steps_preview"] = [str(s)[:110] for s in (r.get("steps") or [])[:max_steps]]
+        return entry
+
+    def _product_entry(p: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "name": str(p.get("name") or "")[:80],
+            "nutriscore": p.get("nutriscore_grade") or "",
+            "nutriments_100g": p.get("nutriments_100g") or {},
+        }
+
+    levels = (
+        (3, 8, 3, 3),
+        (3, 6, 0, 3),
+        (2, 4, 0, 2),
+        (1, 3, 0, 1),
+    )
+    sys_tokens = estimate_tokens(system_prompt)
+    last_tokens = sys_tokens
+    for max_rec, max_miss, max_steps, max_prod in levels:
+        context: dict[str, Any] = {
+            "lang": resolved_lang,
+            "intent": intent,
+            "pantry": pantry[:12],
+        }
+        if recipes:
+            context["recipes"] = [_recipe_entry(r, max_missing=max_miss, max_steps=max_steps) for r in recipes[:max_rec]]
+        if products:
+            context["products"] = [_product_entry(p) for p in products[:max_prod]]
+        if nut_summary:
+            context["nutrition"] = nut_summary
+
+        prompt = f"Verified data (JSON):\n{json.dumps(context, ensure_ascii=False)}"
+        total_tokens = sys_tokens + estimate_tokens(prompt)
+        last_tokens = total_tokens
+        if total_tokens <= max_input_tokens:
+            return prompt, total_tokens
+    return None, last_tokens
 
 
 def _build_deterministic_reply(
@@ -174,6 +321,9 @@ def _build_deterministic_reply(
             return f"Valeurs pour {nutrition.get('query')} : {kcal} kcal ({weight} g analysés)."
         return f"Valores para {nutrition.get('query')}: {kcal} kcal ({weight} g analizados)."
 
+    if nutrition and nutrition.get("status") == "disabled":
+        return _DISABLED_NUTRITION_REPLIES[lang]
+
     if products:
         names = ", ".join(p["name"] for p in products[:3])
         if lang == "en":
@@ -208,18 +358,24 @@ async def run_agent_turn(
     pantry: list[str] | None = None,
     history: list[dict[str, str]] | None = None,
     lang: str = "es",
+    client_ip_hash: str = "local",
+    session_hash: str = "local",
+    region_allowed: bool = True,
 ) -> dict[str, Any]:
-    """Execute a real grounded culinary agent turn using PantryGo's connected APIs + optional ASI:One."""
+    """Execute a grounded culinary turn using PantryGo providers + strictly budgeted Gemini."""
     started = time.perf_counter()
     resolved_lang = normalize_lang(lang)
     clean_msg = str(message or "").strip()[:600]
     merged_pantry = _merge_pantry(clean_msg, pantry)
     barcode_match = _BARCODE_RE.search(clean_msg)
+    wants_explicit_nutrition = bool(_EXPLICIT_NUTRITION_RE.search(clean_msg)) and not pantry
     wants_nutrition = bool(_NUTRITION_RE.search(clean_msg))
 
     if not clean_msg and not merged_pantry:
         return {
             "status": "needs_input",
+            "mode": "basic",
+            "mode_reason": "needs_input",
             "reply": _NEED_INPUT_REPLIES[resolved_lang],
             "agent_engine": "pantrygo-grounded",
             "model": "none",
@@ -249,64 +405,47 @@ async def run_agent_turn(
             "count": len(products),
             "latency_ms": off_res.get("latency_ms", 0),
         })
-    elif wants_nutrition and not merged_pantry:
-        nut_res, off_res = await asyncio.gather(
-            analyze_edamam_nutrition(clean_msg),
-            search_openfoodfacts(clean_msg, lang=resolved_lang, limit=3),
-            return_exceptions=True,
-        )
-        if isinstance(nut_res, dict):
-            nutrition = nut_res
-            tool_trace.append({
-                "tool": "Edamam Nutrition",
-                "status": nut_res.get("status", "unavailable"),
-                "count": 1 if nut_res.get("status") == "completed" else 0,
-                "latency_ms": nut_res.get("latency_ms", 0),
-            })
-        if isinstance(off_res, dict):
-            products = off_res.get("products") or []
-            tool_trace.append({
-                "tool": "Open Food Facts",
-                "status": off_res.get("status", "unavailable"),
-                "count": len(products),
-                "latency_ms": off_res.get("latency_ms", 0),
-            })
-    elif merged_pantry:
-        pantry_query = ", ".join(item.replace("_", " ") for item in merged_pantry)
-        primary_term = merged_pantry[0].replace("_", " ")
-        meal_res, edamam_res, off_res = await asyncio.gather(
-            find_meals(pantry_query, lang=resolved_lang, max_recipes=6, relaxed=True),
-            search_edamam_recipes(merged_pantry, clean_msg or pantry_query, lang=resolved_lang, limit=3),
-            search_openfoodfacts(primary_term, lang=resolved_lang, limit=3),
-            return_exceptions=True,
-        )
-        if isinstance(meal_res, dict):
-            recipes = meal_res.get("recipes") or []
-            tool_trace.append({
-                "tool": "TheMealDB",
-                "status": meal_res.get("status", "unavailable"),
-                "count": len(recipes),
-                "latency_ms": meal_res.get("latency_ms", 0),
-            })
+    elif wants_explicit_nutrition or (wants_nutrition and not merged_pantry):
+        if edamam_nutrition_enabled():
+            nut_res = await analyze_edamam_nutrition(clean_msg)
+            if isinstance(nut_res, dict):
+                nutrition = nut_res
+                tool_trace.append({
+                    "tool": "Edamam Nutrition",
+                    "status": nut_res.get("status", "unavailable"),
+                    "count": 1 if nut_res.get("status") == "completed" else 0,
+                    "latency_ms": nut_res.get("latency_ms", 0),
+                })
         else:
+            nutrition = {"id": "edamam_nutrition", "status": "disabled", "query": clean_msg[:300]}
+    elif merged_pantry:
+        pantry_query = ", ".join(item.replace("_", " ") for item in merged_pantry[:8])
+        try:
+            meal_res = await find_meals(pantry_query, lang=resolved_lang, max_recipes=3, relaxed=True)
+            if isinstance(meal_res, dict):
+                recipes = meal_res.get("recipes") or []
+                tool_trace.append({
+                    "tool": "TheMealDB",
+                    "status": meal_res.get("status", "unavailable"),
+                    "count": len(recipes),
+                    "latency_ms": meal_res.get("latency_ms", 0),
+                })
+        except Exception:
             tool_trace.append({"tool": "TheMealDB", "status": "unavailable", "count": 0, "latency_ms": 0})
 
-        if isinstance(edamam_res, dict):
-            additional_recipes = edamam_res.get("recipes") or []
-            tool_trace.append({
-                "tool": "Edamam Recipes",
-                "status": edamam_res.get("status", "unavailable"),
-                "count": len(additional_recipes),
-                "latency_ms": edamam_res.get("latency_ms", 0),
-            })
-        if isinstance(off_res, dict):
-            products = off_res.get("products") or []
-            tool_trace.append({
-                "tool": "Open Food Facts",
-                "status": off_res.get("status", "unavailable"),
-                "count": len(products),
-                "latency_ms": off_res.get("latency_ms", 0),
-            })
+        if edamam_recipes_enabled():
+            try:
+                edamam_res = await search_edamam_recipes(merged_pantry, clean_msg or pantry_query, lang=resolved_lang, limit=3)
+                if isinstance(edamam_res, dict):
+                    additional_recipes = edamam_res.get("recipes") or []
+                    tool_trace.append({
+                        "tool": "Edamam Recipes",
+                        "status": edamam_res.get("status", "unavailable"),
+                        "count": len(additional_recipes),
+                        "latency_ms": edamam_res.get("latency_ms", 0),
+                    })
+            except Exception:
+                tool_trace.append({"tool": "Edamam Recipes", "status": "unavailable", "count": 0, "latency_ms": 0})
     else:
         off_res = await search_openfoodfacts(clean_msg, lang=resolved_lang, limit=4)
         products = off_res.get("products") or []
@@ -318,63 +457,123 @@ async def run_agent_turn(
         })
 
     has_any_data = bool(recipes or additional_recipes or products or (nutrition and nutrition.get("status") == "completed"))
-    cfg = resolve_llm_config()
+    mode = "basic"
+    mode_reason = "basic_default"
+    mode_notice = ""
     agent_engine = "pantrygo-grounded"
     model_used = "deterministic-grounded"
     reply_text = ""
 
-    if has_any_data and cfg.get("api_key") and cfg.get("model_id"):
-        compact_context = {
-            "pantry": merged_pantry,
-            "recipes": [
-                {
-                    "name": r["recipe_name"],
-                    "coverage_pct": round(r["coverage"] * 100),
-                    "matched": [m["name"] for m in r["matched"]],
-                    "missing": [f"{m['name']} ({m['measure']})" if m["measure"] else m["name"] for m in r["missing"][:8]],
-                    "steps_preview": r["steps"][:4],
-                    "source": "TheMealDB",
-                }
-                for r in recipes[:3]
-            ],
-            "edamam_recipes": [
-                {"name": e["recipe_name"], "calories_per_serving": e.get("calories_per_serving"), "source": e.get("source_name")}
-                for e in additional_recipes[:2]
-            ],
-            "products": [
-                {"name": p["name"], "nutriscore": p.get("nutriscore_grade"), "kcal_100g": (p.get("nutriments_100g") or {}).get("kcal")}
-                for p in products[:3]
-            ],
-            "nutrition": nutrition if (nutrition and nutrition.get("status") == "completed") else None,
-        }
-        prompt = (
-            f"User message: {clean_msg or 'Find recipes for my pantry'}\n"
-            f"Verified tool data (JSON):\n{json.dumps(compact_context, ensure_ascii=False)}"
-        )
-        safe_history = [
-            {"role": h["role"], "content": str(h["content"])[:400]}
-            for h in (history or [])[-4:]
-            if isinstance(h, dict) and h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str)
-        ]
-        try:
-            llm_out = await asyncio.to_thread(
-                complete_sync,
-                prompt,
-                system_prompt=_GROUNDING_PROMPTS[resolved_lang],
-                history=safe_history,
-                timeout_seconds=7.0,
+    gem_cfg = resolve_gemini_config()
+    if has_any_data and gem_cfg["enabled"]:
+        if not gem_cfg["api_key"]:
+            mode_reason = "gemini_unconfigured"
+        elif not region_allowed:
+            mode_reason = "region_restricted"
+        else:
+            system_prompt = _GROUNDING_PROMPTS[resolved_lang]
+            intent = _build_intent_flags(
+                clean_msg,
+                has_barcode=bool(barcode_match),
+                wants_nutrition=wants_nutrition,
             )
-            if llm_out.get("provider") != "local-stub" and llm_out.get("text"):
-                reply_text = str(llm_out["text"]).strip()
-                agent_engine = str(llm_out.get("provider") or cfg["provider"])
-                model_used = str(llm_out.get("model") or cfg["model_id"])
-        except Exception:
-            reply_text = ""
+            trimmed_prompt, input_tokens = _build_trimmed_gemini_prompt(
+                resolved_lang=resolved_lang,
+                system_prompt=system_prompt,
+                intent=intent,
+                pantry=merged_pantry,
+                recipes=recipes,
+                products=products,
+                nutrition=nutrition,
+                max_input_tokens=1200,
+            )
+            if trimmed_prompt is None:
+                mode_reason = "budget_exceeded"
+            else:
+                lease = reserve_gemini_call(
+                    ip_hash=client_ip_hash,
+                    session_hash=session_hash,
+                    input_tokens=input_tokens,
+                    max_input_tokens=1200,
+                )
+                if not lease["allowed"]:
+                    mode_reason = str(lease.get("reason") or "quota_exceeded")
+                    mode_notice = _LIMIT_NOTICES[resolved_lang]
+                else:
+                    lease_id = str(lease.get("lease_id") or "")
+                    try:
+                        llm_out = await asyncio.to_thread(
+                            complete_gemini_sync,
+                            trimmed_prompt,
+                            system_prompt=system_prompt,
+                            timeout_seconds=8.0,
+                            max_output_tokens=GEMINI_MAX_OUTPUT_TOKENS,
+                        )
+                        sanitized = _sanitize_reply(llm_out.get("text") or "")
+                        if sanitized:
+                            reply_text = sanitized
+                            mode = "gemini"
+                            mode_reason = "ok"
+                            agent_engine = "gemini"
+                            model_used = str(llm_out.get("model") or gem_cfg["model_id"])
+                        else:
+                            mode_reason = "empty_ai_reply"
+                    except GeminiRateLimitError:
+                        mode_reason = "gemini_rate_limited"
+                        mode_notice = _LIMIT_NOTICES[resolved_lang]
+                    except Exception:
+                        mode_reason = "gemini_unavailable"
+                        mode_notice = _LIMIT_NOTICES[resolved_lang]
+                    finally:
+                        release_gemini_concurrency(lease_id)
+
+    # Preserve non-Gemini explicit LLM usage ONLY when Gemini is not enabled/forced (e.g. legacy tests)
+    if not reply_text and has_any_data and not gem_cfg["enabled"]:
+        cfg = resolve_llm_config()
+        if cfg.get("provider") not in ("gemini", "local-stub") and cfg.get("api_key") and cfg.get("model_id"):
+            system_prompt = _GROUNDING_PROMPTS[resolved_lang]
+            intent = _build_intent_flags(clean_msg, has_barcode=bool(barcode_match), wants_nutrition=wants_nutrition)
+            trimmed_prompt, _ = _build_trimmed_gemini_prompt(
+                resolved_lang=resolved_lang,
+                system_prompt=system_prompt,
+                intent=intent,
+                pantry=merged_pantry,
+                recipes=recipes,
+                products=products,
+                nutrition=nutrition,
+                max_input_tokens=1200,
+            )
+            if trimmed_prompt:
+                safe_history = [
+                    {"role": h["role"], "content": str(h["content"])[:400]}
+                    for h in (history or [])[-4:]
+                    if isinstance(h, dict) and h.get("role") in ("user", "assistant") and isinstance(h.get("content"), str)
+                ]
+                try:
+                    llm_out = await asyncio.to_thread(
+                        complete_sync,
+                        trimmed_prompt,
+                        system_prompt=system_prompt,
+                        history=safe_history,
+                        timeout_seconds=7.0,
+                    )
+                    if llm_out.get("provider") != "local-stub" and llm_out.get("text"):
+                        sanitized = _sanitize_reply(llm_out.get("text") or "")
+                        if sanitized:
+                            reply_text = sanitized
+                            agent_engine = str(llm_out.get("provider") or cfg["provider"])
+                            model_used = str(llm_out.get("model") or cfg["model_id"])
+                except Exception:
+                    reply_text = ""
 
     if not reply_text:
         if not has_any_data and not merged_pantry and not barcode_match and not wants_nutrition:
             reply_text = _NEED_INPUT_REPLIES[resolved_lang]
             status = "needs_input"
+        elif nutrition and nutrition.get("status") == "disabled":
+            reply_text = _DISABLED_NUTRITION_REPLIES[resolved_lang]
+            mode_reason = "nutrition_disabled"
+            status = "disabled"
         else:
             reply_text = _build_deterministic_reply(
                 resolved_lang,
@@ -388,9 +587,11 @@ async def run_agent_turn(
     else:
         status = "completed"
 
-    return {
+    result: dict[str, Any] = {
         "status": status,
-        "reply": reply_text,
+        "mode": mode,
+        "mode_reason": mode_reason,
+        "reply": _sanitize_reply(reply_text),
         "agent_engine": agent_engine,
         "model": model_used,
         "pantry_used": merged_pantry,
@@ -402,3 +603,6 @@ async def run_agent_turn(
         "latency_ms": int((time.perf_counter() - started) * 1000),
         "lang": resolved_lang,
     }
+    if mode_notice:
+        result["mode_notice"] = mode_notice
+    return result

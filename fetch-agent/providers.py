@@ -12,6 +12,13 @@ import urllib.request
 from typing import Any
 
 from meal_tools import canonical
+from rate_limiter import (
+    edamam_nutrition_enabled,
+    edamam_recipes_enabled,
+    gemini_enabled,
+    record_rapidapi_remaining,
+    reserve_provider_call,
+)
 
 
 _USER_AGENT = "PantryGo/0.2 (https://github.com/erickstudio/PantryGo)"
@@ -55,6 +62,12 @@ def _safe_https_url(raw_url: Any, *, allowed_suffixes: tuple[str, ...] = ()) -> 
 def _http_get_json(url: str, headers: dict[str, str], timeout: float) -> dict[str, Any]:
     req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as resp:
+        try:
+            rem = resp.headers.get("x-ratelimit-requests-remaining") if resp.headers else None
+            if rem is not None and "rapidapi" in url:
+                record_rapidapi_remaining(rem)
+        except Exception:
+            pass
         raw = resp.read(1_500_001)
     if len(raw) > 1_500_000:
         raise ValueError("Provider response too large")
@@ -75,30 +88,41 @@ def _rapidapi_headers(host: str, key: str, *, lang: str = "en") -> dict[str, str
 
 
 def provider_capabilities() -> dict[str, dict[str, Any]]:
-    """Return honest configuration state without exposing any secret values."""
+    """Return honest configuration state without exposing any secret values or quota counts."""
     has_rapidapi = bool(os.getenv("RAPIDAPI_KEY", "").strip())
+    has_gemini = bool((os.getenv("GEMINI_API_KEY") or os.getenv("GEMINI_AI") or "").strip())
     return {
         "themealdb": {
             "name": "TheMealDB",
             "configured": True,
+            "enabled": True,
             "category": "recipes",
         },
         "openfoodfacts": {
             "name": "Open Food Facts",
             "configured": True,
+            "enabled": True,
             "category": "products",
         },
         "edamam_recipes": {
             "name": "Edamam Recipe Search",
             "configured": has_rapidapi,
+            "enabled": edamam_recipes_enabled(),
             "category": "recipes",
             "requires": "RAPIDAPI_KEY",
         },
         "edamam_nutrition": {
             "name": "Edamam Nutrition Analysis",
             "configured": has_rapidapi,
+            "enabled": edamam_nutrition_enabled(),
             "category": "nutrition",
             "requires": "RAPIDAPI_KEY",
+        },
+        "gemini": {
+            "name": "Gemini",
+            "configured": has_gemini,
+            "enabled": gemini_enabled(),
+            "category": "assistant",
         },
     }
 
@@ -146,6 +170,15 @@ async def search_edamam_recipes(
 ) -> dict[str, Any]:
     """Query RapidAPI Edamam Recipe Search v2 using server-side RAPIDAPI_KEY."""
     started = time.perf_counter()
+    if not edamam_recipes_enabled():
+        return {
+            "id": "edamam_recipes",
+            "provider": "Edamam (RapidAPI)",
+            "status": "disabled",
+            "recipes": [],
+            "latency_ms": 0,
+        }
+
     key = os.getenv("RAPIDAPI_KEY", "").strip()
     if not key:
         return {
@@ -167,6 +200,17 @@ async def search_edamam_recipes(
             "id": "edamam_recipes",
             "provider": "Edamam (RapidAPI)",
             "status": "empty",
+            "recipes": [],
+            "latency_ms": 0,
+        }
+
+    budget = reserve_provider_call("edamam")
+    if not budget["allowed"]:
+        return {
+            "id": "edamam_recipes",
+            "provider": "Edamam (RapidAPI)",
+            "status": "rate_limited",
+            "retry_after": budget["retry_after"],
             "recipes": [],
             "latency_ms": 0,
         }
@@ -268,6 +312,15 @@ async def analyze_edamam_nutrition(ingredient_text: str) -> dict[str, Any]:
     """Query RapidAPI Edamam Nutrition Analysis for a single ingredient line."""
     started = time.perf_counter()
     cleaned = str(ingredient_text or "").strip()[:300]
+    if not edamam_nutrition_enabled():
+        return {
+            "id": "edamam_nutrition",
+            "provider": "Edamam Nutrition (RapidAPI)",
+            "status": "disabled",
+            "query": cleaned,
+            "latency_ms": 0,
+        }
+
     if not cleaned:
         return {
             "id": "edamam_nutrition",
@@ -282,6 +335,17 @@ async def analyze_edamam_nutrition(ingredient_text: str) -> dict[str, Any]:
             "id": "edamam_nutrition",
             "provider": "Edamam Nutrition (RapidAPI)",
             "status": "not_configured",
+            "query": cleaned,
+            "latency_ms": 0,
+        }
+
+    budget = reserve_provider_call("edamam")
+    if not budget["allowed"]:
+        return {
+            "id": "edamam_nutrition",
+            "provider": "Edamam Nutrition (RapidAPI)",
+            "status": "rate_limited",
+            "retry_after": budget["retry_after"],
             "query": cleaned,
             "latency_ms": 0,
         }
@@ -437,6 +501,19 @@ async def search_openfoodfacts(
     timeout = _provider_timeout()
     headers = {"User-Agent": _USER_AGENT, "Accept": "application/json"}
     is_barcode = cleaned.isdigit() and 8 <= len(cleaned) <= 14
+
+    budget = reserve_provider_call("openfoodfacts", mode="barcode" if is_barcode else "search")
+    if not budget["allowed"]:
+        return {
+            "id": "openfoodfacts",
+            "provider": "Open Food Facts",
+            "status": "rate_limited",
+            "retry_after": budget["retry_after"],
+            "query": cleaned,
+            "mode": "barcode" if is_barcode else "search",
+            "products": [],
+            "latency_ms": 0,
+        }
 
     if is_barcode:
         fields = "code,product_name,brands,nutriscore_grade,nova_group,ingredients_text,image_front_small_url,nutriments"

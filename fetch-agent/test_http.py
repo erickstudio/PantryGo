@@ -18,6 +18,9 @@ from uagents_core.models import Model
 from uagents_core.utils.messages import generate_message_envelope
 
 
+import rate_limiter
+
+
 def _load(name: str, filename: str):
     spec = importlib.util.spec_from_file_location(name, Path(__file__).resolve().parents[1] / "api" / filename)
     mod = importlib.util.module_from_spec(spec)
@@ -34,6 +37,9 @@ agent_api = _load("pantrygo_agent_api", "agent.py")
 
 
 class HttpTests(unittest.TestCase):
+    def setUp(self):
+        rate_limiter.reset_limiter()
+
     def request(self, mod, payload, content_type="application/json"):
         raw = json.dumps(payload).encode()
         endpoint = mod.handler.__new__(mod.handler)
@@ -84,7 +90,8 @@ class HttpTests(unittest.TestCase):
         })
         edamam_mock = AsyncMock(return_value={"status": "auth_error", "http_status": 401, "recipes": [], "latency_ms": 50})
         off_mock = AsyncMock(return_value={"status": "completed", "products": [{"code": "123", "name": "Chicken"}], "latency_ms": 90})
-        with patch.object(recipes, "find_meal", new=meal_mock) as run, \
+        with patch.dict(os.environ, {"EDAMAM_RECIPES_ENABLED": "true", "RECIPES_ENRICH_PRODUCTS": "true"}), \
+             patch.object(recipes, "find_meal", new=meal_mock) as run, \
              patch.object(recipes, "search_edamam_recipes", new=edamam_mock), \
              patch.object(recipes, "search_openfoodfacts", new=off_mock):
             endpoint.do_POST()
@@ -133,9 +140,16 @@ class HttpTests(unittest.TestCase):
         self.assertEqual(body["lang"], "en")
 
     def test_nutrition_endpoint_returns_structured_status(self):
+        disabled_ep = self.request(nutrition, {"ingredient": "100g chicken breast", "lang": "es"})
+        with patch.dict(os.environ, {"EDAMAM_NUTRITION_ENABLED": "false"}):
+            disabled_ep.do_POST()
+        disabled_ep.send_response.assert_called_once_with(200)
+        self.assertEqual(json.loads(disabled_ep.wfile.getvalue())["status"], "disabled")
+
         endpoint = self.request(nutrition, {"ingredient": "100g chicken breast", "lang": "fr"})
         mocked = AsyncMock(return_value={"status": "completed", "calories": 165, "nutrients": [], "latency_ms": 30})
-        with patch.object(nutrition, "analyze_edamam_nutrition", new=mocked):
+        with patch.dict(os.environ, {"EDAMAM_NUTRITION_ENABLED": "true"}), \
+             patch.object(nutrition, "analyze_edamam_nutrition", new=mocked):
             endpoint.do_POST()
         endpoint.send_response.assert_called_once_with(200)
         body = json.loads(endpoint.wfile.getvalue())

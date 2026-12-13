@@ -47,11 +47,14 @@ try:
     handle_user_query = _fetch_agent.handle_user_query
     is_placeholder_seed = _fetch_agent.is_placeholder_seed
     from fetch_users_ping import _post_ping  # noqa: E402
+    from rate_limiter import check_inbound_limit, hash_identifier  # noqa: E402
 except Exception as exc:  # pragma: no cover - surfaced safely via GET /api/agent
     extract_user_text = None
     handle_user_query = None
     is_placeholder_seed = _is_placeholder_seed_fallback
     _post_ping = None
+    check_inbound_limit = None
+    hash_identifier = None
     _AGENT_LOAD_ERROR = f"{type(exc).__name__}: {exc}"[:200]
 
 try:
@@ -275,6 +278,16 @@ async def _process_agent_envelope_async(
     if not user_text:
         return 200, {"status": "lifecycle_handled"}
 
+    if check_inbound_limit is not None and hash_identifier is not None:
+        sender_hash = hash_identifier(env.sender, "agent")
+        inbound = check_inbound_limit("agent", sender_hash)
+        if not inbound["allowed"]:
+            return 429, {
+                "status": "rate_limited",
+                "error": "Agent identity rate limit exceeded.",
+                "retry_after": int(max(1, inbound["retry_after"])),
+            }
+
     run_query = query_fn or handle_user_query
 
     async def _run_track():
@@ -333,32 +346,22 @@ class handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):
         pass
 
-    def respond(self, code: int, payload: dict):
+    def respond(self, code: int, payload: dict, extra_headers=None):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if extra_headers:
+            for k, v in extra_headers.items():
+                self.send_header(str(k), str(v))
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
         try:
-            query = urlsplit(getattr(self, "path", "") or "").query
-            force_register = "register=1" in query
-            auto_register = (
-                os.getenv("VERCEL") == "1"
-                and os.getenv("VERCEL_ENV", "production") == "production"
-                and not _AGENTVERSE_REGISTERED
-            )
-            self.respond(
-                200,
-                get_agent_status(
-                    attempt_register=auto_register,
-                    force_register=force_register,
-                ),
-            )
+            self.respond(200, get_agent_status(attempt_register=False, force_register=False))
         except Exception as exc:  # pragma: no cover
             self.respond(500, {"status": "error", "error_type": type(exc).__name__})
 
@@ -376,4 +379,7 @@ class handler(BaseHTTPRequestHandler):
             return
 
         status_code, payload = process_agent_envelope(raw_body)
-        self.respond(status_code, payload)
+        extra_headers = None
+        if status_code == 429 and isinstance(payload, dict) and payload.get("retry_after"):
+            extra_headers = {"Retry-After": str(payload["retry_after"])}
+        self.respond(status_code, payload, extra_headers=extra_headers)
