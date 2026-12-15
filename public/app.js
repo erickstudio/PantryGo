@@ -231,6 +231,23 @@
     });
   }
 
+  function appendFormattedText(container, text) {
+    const raw = String(text || '');
+    const tokens = raw.split(/(\*\*[^*\n]+?\*\*)/g);
+    tokens.forEach((part) => {
+      if (!part) return;
+      if (part.startsWith('**') && part.endsWith('**') && part.length > 4) {
+        container.append(element('strong', part.slice(2, -2)));
+        return;
+      }
+      const lines = part.split('\n');
+      lines.forEach((line, idx) => {
+        if (idx > 0) container.append(document.createElement('br'));
+        if (line) container.append(document.createTextNode(line));
+      });
+    });
+  }
+
   function renderConversation() {
     const copy = t();
     chatMessagesEl.replaceChildren();
@@ -242,13 +259,19 @@
       const box = element('article', null, `chat-msg ${turn.role === 'user' ? 'is-user' : 'is-agent'}`);
       const meta = element('div', null, 'chat-msg-meta');
       meta.append(element('span', turn.role === 'user' ? copy.userLabel : copy.agentLabel));
-      box.append(meta, element('p', turn.content, 'chat-msg-text'));
+      const p = element('p', null, 'chat-msg-text');
+      appendFormattedText(p, turn.content);
+      box.append(meta, p);
       chatMessagesEl.append(box);
     });
   }
 
   function allMergedRecipes() {
-    const recipes = [...currentRecipes, ...currentAdditionalRecipes];
+    const recipes = [...currentRecipes, ...currentAdditionalRecipes].sort((a, b) => {
+      const covDiff = (b.coverage || 0) - (a.coverage || 0);
+      if (covDiff !== 0) return covDiff;
+      return (b.matched?.length || 0) - (a.matched?.length || 0);
+    });
     if (currentLang === 'en') return recipes;
 
     return recipes.map((recipe) => {
@@ -495,7 +518,11 @@
           const ul = element('ul', null, 'ing-ul');
           matched.forEach((m) => {
             const li = document.createElement('li');
-            li.append(element('span', m.name), element('span', m.measure || copy.unknownMeasure, 'card-note'));
+            li.append(
+              element('span', m.name, 'ing-name'),
+              element('span', ' — ', 'ing-sep'),
+              element('span', m.measure || copy.unknownMeasure, 'card-note ing-measure'),
+            );
             ul.append(li);
           });
           haveBox.append(ul);
@@ -509,7 +536,11 @@
           const ul = document.createElement('ul', null, 'ing-ul');
           missing.forEach((m) => {
             const li = document.createElement('li');
-            li.append(element('span', m.name), element('span', m.measure || copy.unknownMeasure, 'card-note'));
+            li.append(
+              element('span', m.name, 'ing-name'),
+              element('span', ' — ', 'ing-sep'),
+              element('span', m.measure || copy.unknownMeasure, 'card-note ing-measure'),
+            );
             ul.append(li);
           });
           missBox.append(ul);
@@ -868,6 +899,7 @@
     renderDetailedRecipes();
     if (lastProductsData) renderProductsResults(lastProductsData);
     if (lastNutritionData) renderNutritionResults(lastNutritionData);
+    document.documentElement.classList.remove('i18n-pending');
   }
 
   document.querySelectorAll('.lang-select').forEach((sel) => {

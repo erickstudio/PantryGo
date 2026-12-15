@@ -19,12 +19,19 @@ SUPPORTED_LANGS = ("es", "en", "pt", "fr")
 
 ALIASES = {
     "chicken_breast": (
-        "pollo", "pechuga", "pechuga de pollo",
-        "chicken", "chicken breast", "chicken breasts",
-        "frango", "peito de frango",
-        "poulet", "blanc de poulet", "filet de poulet",
+        "pollo", "pechuga", "pechuga de pollo", "muslo de pollo", "muslos de pollo",
+        "chicken", "chicken breast", "chicken breasts", "chicken thigh", "chicken thighs",
+        "boneless skinless chicken breast", "boneless skinless chicken breasts",
+        "boneless skinless chicken thigh", "boneless skinless chicken thighs",
+        "chicken tenders", "chicken fillets",
+        "frango", "peito de frango", "coxa de frango",
+        "poulet", "blanc de poulet", "filet de poulet", "cuisse de poulet",
     ),
-    "rice": ("arroz", "arroz blanco", "rice", "white rice", "riz", "riz blanc"),
+    "rice": (
+        "arroz", "arroz blanco", "arroz cocido", "arroz jazmin",
+        "rice", "white rice", "jasmine rice", "long grain rice", "cooked rice", "steamed rice", "cold rice", "day old rice",
+        "riz", "riz blanc",
+    ),
     "brown_rice": ("arroz integral", "brown rice", "riz complet"),
     "basmati_rice": ("arroz basmati", "basmati rice", "riz basmati"),
     "garlic": (
@@ -71,7 +78,11 @@ ALIASES = {
     "water": ("agua", "water", "eau"),
     "olive_oil": ("aceite de oliva", "olive oil", "azeite", "azeite de oliva", "huile d'olive"),
     "butter": ("mantequilla", "butter", "manteiga", "beurre"),
-    "soy_sauce": ("salsa de soja", "salsa de soya", "soy sauce", "molho shoyu", "shoyu", "molho de soja", "sauce soja"),
+    "soy_sauce": (
+        "salsa de soja", "salsa de soya",
+        "soy sauce", "light soy sauce", "dark soy sauce", "low sodium soy sauce", "reduced sodium soy sauce",
+        "molho shoyu", "shoyu", "molho de soja", "sauce soja",
+    ),
     "spaghetti": ("espagueti", "espaguetis", "spaghetti", "espaguete", "spaghettis"),
     "oats": ("avena", "oats", "aveia", "flocons d'avoine", "avoine"),
     "zucchini": ("calabacin", "calabacita", "zucchini", "courgette", "abobrinha"),
@@ -216,9 +227,83 @@ def normalize(value: str) -> str:
 LOOKUP = {normalize(alias): canonical for canonical, aliases in ALIASES.items() for alias in aliases}
 _SORTED_ALIASES = sorted(LOOKUP.keys(), key=len, reverse=True)
 
+_UNIT_ALT = (
+    r"cups?|tbsps?|tablespoons?|tsps?|teaspoons?|oz|ounces?|lbs?|pounds?|kg|grams?|g|ml|"
+    r"liters?|litres?|l|pints?|quarts?|cloves?|slices?|pieces?|cans?|jars?|packages?|pkgs?|"
+    r"bunches?|sprigs?|stalks?|heads?|pinch(?:es)?|dash(?:es)?|handfuls?|strips?"
+)
+_QTY_TOKEN = r"(?:\d+(?:[.,/]\d+)?|[¼½¾⅓⅔⅛])(?:\s*(?:-|to)\s*(?:\d+(?:[.,/]\d+)?|[¼½¾⅓⅔⅛]))?"
+_LEADING_QTY_RE = re.compile(
+    rf"^(?P<qty>{_QTY_TOKEN}(?:\s+{_QTY_TOKEN})*)\s*(?P<unit>(?:{_UNIT_ALT})\b\.?)?\s*(?:of\b\s*)?",
+    re.IGNORECASE,
+)
+_LEADING_BARE_UNIT_RE = re.compile(rf"^(?:{_UNIT_ALT})\b\.?\s+(?:of\b\s*)?", re.IGNORECASE)
+_TRAILING_PREP_RE = re.compile(
+    r",\s*(?:diced|chopped|minced|sliced|beaten|lightly beaten|whisked|crushed|grated|shredded|"
+    r"peeled|halved|quartered|cubed|julienned|divided|optional|to taste|frozen|thawed|drained|"
+    r"rinsed|cooked|uncooked|room temperature|at room temperature|cut into\b.*|plus more\b.*|or more\b.*)$",
+    re.IGNORECASE,
+)
+_SAFE_MODIFIER_WORDS = {
+    "large", "medium", "small", "fresh", "freshly", "boneless", "skinless", "raw", "cooked",
+    "uncooked", "steamed", "cold", "warm", "hot", "minced", "chopped", "diced", "sliced",
+    "crushed", "grated", "shredded", "beaten", "whisked", "lightly", "finely", "roughly",
+    "peeled", "halved", "quartered", "cubed", "lean", "unsalted", "salted", "organic",
+    "frozen", "canned", "dried", "plain", "regular", "leftover", "optional", "divided",
+}
+
+
+def split_leading_measure(raw: str) -> tuple[str, str]:
+    """Separate a leading quantity/unit prefix from an ingredient description when present."""
+    text = str(raw or "").strip()
+    if not text:
+        return "", ""
+    match = _LEADING_QTY_RE.match(text)
+    if not match:
+        return text, ""
+    rest = text[match.end():].strip()
+    if not rest:
+        return text, ""
+    measure = re.sub(r"\s+of$", "", match.group(0).strip(), flags=re.IGNORECASE).strip()
+    return rest, measure
+
+
+def _clean_ingredient_phrase(value: str) -> str:
+    cleaned = re.sub(r"\([^)]*\)", " ", str(value or ""))
+    cleaned = cleaned.split(";", 1)[0]
+    cleaned = "".join(c for c in unicodedata.normalize("NFKD", cleaned.lower()) if not unicodedata.combining(c))
+    cleaned = cleaned.replace("_", " ").replace("'", " ").replace("\u2019", " ").replace("-", " ")
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    for _ in range(3):
+        prev = cleaned
+        cleaned = _LEADING_QTY_RE.sub("", cleaned, count=1).strip()
+        cleaned = _LEADING_BARE_UNIT_RE.sub("", cleaned, count=1).strip()
+        cleaned = _TRAILING_PREP_RE.sub("", cleaned).strip()
+        if cleaned == prev:
+            break
+    cleaned = re.sub(r"[,.;:/]+", " ", cleaned)
+    cleaned = re.sub(r"\s+", " ", cleaned).strip()
+    if cleaned in LOOKUP:
+        return LOOKUP[cleaned]
+    cleaned = re.sub(r"\b(?:low sodium|reduced sodium|less sodium|day old|room temperature|to taste)\b", " ", cleaned)
+    tokens = [tok for tok in cleaned.split() if tok not in _SAFE_MODIFIER_WORDS]
+    stripped = re.sub(r"\s+", " ", " ".join(tokens)).strip()
+    return LOOKUP.get(stripped, stripped)
+
 
 def canonical(value: str) -> str:
-    return LOOKUP.get(normalize(value), normalize(value))
+    norm = normalize(value)
+    if norm in LOOKUP:
+        return LOOKUP[norm]
+    cleaned = _clean_ingredient_phrase(value)
+    if cleaned in LOOKUP.values() or cleaned in LOOKUP:
+        return LOOKUP.get(cleaned, cleaned)
+    if " or " in cleaned:
+        for alt in cleaned.split(" or "):
+            alt_clean = _clean_ingredient_phrase(alt)
+            if alt_clean in LOOKUP.values() or alt_clean in LOOKUP:
+                return LOOKUP.get(alt_clean, alt_clean)
+    return cleaned or norm
 
 
 def parse_pantry(text: str) -> list[str]:
@@ -406,13 +491,73 @@ async def find_meals(
     if not isinstance(candidates, list):
         raise RuntimeError("Invalid TheMealDB results")
 
-    ids = []
+    filter_hits: dict[str, set[str]] = {}
+    meal_names: dict[str, str] = {}
+    ordered_ids: list[str] = []
+    primary_ids: list[str] = []
     for item in candidates:
-        code = str(item.get("idMeal") or "") if isinstance(item, dict) else ""
-        if code.isdigit() and code not in ids:
-            ids.append(code)
-        if len(ids) == limit:
-            break
+        if not isinstance(item, dict):
+            continue
+        code = str(item.get("idMeal") or "")
+        if code.isdigit() and code not in filter_hits:
+            filter_hits[code] = {pantry[0]}
+            meal_names[code] = str(item.get("strMeal") or "")
+            ordered_ids.append(code)
+            primary_ids.append(code)
+
+    if len(primary_ids) > limit and len(pantry) >= 2:
+        secondary_keys = [k for k in pantry[1:3] if reserve_provider_call("themealdb")["allowed"]]
+        if secondary_keys:
+            sec_replies = await asyncio.gather(
+                *[asyncio.to_thread(_get_json, "filter.php", {"i": key}) for key in secondary_keys],
+                return_exceptions=True,
+            )
+            for key, sec_reply in zip(secondary_keys, sec_replies):
+                if isinstance(sec_reply, Exception) or not isinstance(sec_reply, dict):
+                    continue
+                sec_meals = sec_reply.get("meals") or []
+                if not isinstance(sec_meals, list):
+                    continue
+                for item in sec_meals:
+                    if not isinstance(item, dict):
+                        continue
+                    code = str(item.get("idMeal") or "")
+                    if not code.isdigit():
+                        continue
+                    if code not in filter_hits:
+                        filter_hits[code] = set()
+                        ordered_ids.append(code)
+                    filter_hits[code].add(key)
+                    if not meal_names.get(code):
+                        meal_names[code] = str(item.get("strMeal") or "")
+
+    def _title_matches_pantry(title_lower: str, key: str) -> bool:
+        if key == "chicken_breast":
+            return bool(re.search(r"\bchicken\b", title_lower))
+        if "_" in key:
+            return bool(re.search(rf"\b{re.escape(key.replace('_', ' '))}\b", title_lower))
+        return bool(re.search(rf"\b{re.escape(key)}s?\b", title_lower))
+
+    if len(primary_ids) > limit and len(pantry) >= 2:
+        primary_set = set(primary_ids)
+        order_idx = {code: idx for idx, code in enumerate(ordered_ids)}
+
+        def _candidate_rank(code: str) -> tuple[int, int, int, int]:
+            title_lower = meal_names.get(code, "").lower()
+            estimated = set(filter_hits.get(code, set()))
+            for key in pantry:
+                if key not in estimated and _title_matches_pantry(title_lower, key):
+                    estimated.add(key)
+            return (
+                len(estimated),
+                len(filter_hits.get(code, set())),
+                1 if code in primary_set else 0,
+                -order_idx[code],
+            )
+
+        ids = sorted(ordered_ids, key=_candidate_rank, reverse=True)[:limit]
+    else:
+        ids = ordered_ids[:limit]
 
     allowed_ids = [code for code in ids if reserve_provider_call("themealdb")["allowed"]]
     if not allowed_ids and ids:

@@ -11,7 +11,7 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from meal_tools import canonical
+from meal_tools import canonical, split_leading_measure
 from rate_limiter import (
     edamam_nutrition_enabled,
     edamam_recipes_enabled,
@@ -136,8 +136,8 @@ def _compare_edamam_ingredients(raw_ingredients: Any, pantry: list[str]) -> dict
     for entry in raw_ingredients:
         if not isinstance(entry, dict):
             continue
-        food = str(entry.get("food") or entry.get("text") or "").strip()
-        if not food:
+        raw_food = str(entry.get("food") or entry.get("text") or "").strip()
+        if not raw_food:
             continue
         measure_parts = []
         qty = entry.get("quantity")
@@ -147,10 +147,15 @@ def _compare_edamam_ingredients(raw_ingredients: Any, pantry: list[str]) -> dict
             measure_parts.append(qty_str)
         if unit and unit != "<unit>":
             measure_parts.append(unit)
+        measure = " ".join(measure_parts).strip()
+        clean_name, extracted_measure = split_leading_measure(raw_food)
+        display_name = clean_name or raw_food
+        if not measure and extracted_measure:
+            measure = extracted_measure
         item = {
-            "name": food,
-            "measure": " ".join(measure_parts).strip(),
-            "canonical": canonical(food),
+            "name": display_name,
+            "measure": measure,
+            "canonical": canonical(raw_food),
         }
         if available and item["canonical"] in available:
             matched.append(item)
@@ -299,6 +304,10 @@ async def search_edamam_recipes(
                 "coverage": comparison["coverage"],
             })
 
+    recipes.sort(
+        key=lambda r: (float(r.get("coverage") or 0.0), len(r.get("matched") or [])),
+        reverse=True,
+    )
     return {
         "id": "edamam_recipes",
         "provider": "Edamam (RapidAPI)",

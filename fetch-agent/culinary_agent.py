@@ -252,15 +252,21 @@ def _build_deterministic_reply(
     wants_steps = any(w in msg_norm for w in ("paso", "pasos", "como", "prepar", "step", "steps", "how", "etape", "etapes", "modo"))
     wants_missing = any(w in msg_norm for w in ("falta", "faltan", "comprar", "missing", "buy", "manque", "manquent"))
 
-    if recipes:
-        top = recipes[0]
+    all_recipes = sorted(
+        [*recipes, *additional_recipes],
+        key=lambda r: (float(r.get("coverage") or 0.0), len(r.get("matched") or [])),
+        reverse=True,
+    )
+
+    if all_recipes:
+        top = all_recipes[0]
         pct = round(float(top.get("coverage") or 0) * 100)
         matched_names = ", ".join(item["name"] for item in (top.get("matched") or []))
         missing_names = ", ".join(
             f"{item['name']} ({item['measure']})" if item.get("measure") else item["name"]
             for item in (top.get("missing") or [])[:6]
         )
-        alt_count = max(0, len(recipes) - 1) + len(additional_recipes)
+        alt_count = max(0, len(all_recipes) - 1)
         steps = top.get("steps") or []
 
         if lang == "en":
@@ -333,16 +339,6 @@ def _build_deterministic_reply(
         if lang == "fr":
             return f"Trouvé {len(products)} produit(s) : {names}."
         return f"Encontré {len(products)} producto(s): {names}."
-
-    if additional_recipes:
-        top_e = additional_recipes[0]
-        if lang == "en":
-            return f"Found recipe: **{top_e['recipe_name']}**."
-        if lang == "pt":
-            return f"Encontrei a receita: **{top_e['recipe_name']}**."
-        if lang == "fr":
-            return f"Recette trouvée : **{top_e['recipe_name']}**."
-        return f"Encontré la receta: **{top_e['recipe_name']}**."
 
     return {
         "es": "No encontré coincidencias completas para esa consulta. Prueba colocando otro ingrediente principal o revisando tus ingredientes en Mi Despensa.",
@@ -477,12 +473,17 @@ async def run_agent_turn(
                 has_barcode=bool(barcode_match),
                 wants_nutrition=wants_nutrition,
             )
+            sorted_all_recipes = sorted(
+                [*recipes, *additional_recipes],
+                key=lambda r: (float(r.get("coverage") or 0.0), len(r.get("matched") or [])),
+                reverse=True,
+            )
             trimmed_prompt, input_tokens = _build_trimmed_gemini_prompt(
                 resolved_lang=resolved_lang,
                 system_prompt=system_prompt,
                 intent=intent,
                 pantry=merged_pantry,
-                recipes=recipes,
+                recipes=sorted_all_recipes,
                 products=products,
                 nutrition=nutrition,
                 max_input_tokens=1200,

@@ -491,6 +491,97 @@ class PantryTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 agent.build_agent_kwargs()
 
+    def test_canonical_strips_quantities_units_and_prep_without_breaking_variants(self):
+        self.assertEqual(meal_tools.canonical("4 cups Rice"), "rice")
+        self.assertEqual(meal_tools.canonical("1/2 pound Boneless, Skinless Chicken Breasts"), "chicken_breast")
+        self.assertEqual(meal_tools.canonical("2 Cloves Garlic"), "garlic")
+        self.assertEqual(meal_tools.canonical("3 Large Eggs, beaten"), "egg")
+        self.assertEqual(meal_tools.canonical("2.5 tbsp low-sodium soy sauce"), "soy_sauce")
+        self.assertEqual(meal_tools.canonical("Chicken Thighs"), "chicken_breast")
+        self.assertEqual(meal_tools.canonical("Jasmine Rice"), "rice")
+        self.assertEqual(
+            meal_tools.canonical("10 ounces boneless skinless chicken breast or thigh (see note above), cut into 1-inch cubes"),
+            "chicken_breast",
+        )
+        # Preserve compound/variant boundaries
+        self.assertNotEqual(meal_tools.canonical("1 cup brown rice"), "rice")
+        self.assertNotEqual(meal_tools.canonical("2 cups almond milk"), "milk")
+        self.assertNotEqual(meal_tools.canonical("1/4 cup brown sugar"), "sugar")
+        self.assertNotEqual(meal_tools.canonical("2 cups chicken stock"), "chicken_breast")
+        self.assertNotEqual(meal_tools.canonical("1/2 cup rice vinegar"), "rice")
+
+    def test_edamam_ingredients_with_amounts_in_name_match_pantry(self):
+        raw_ingredients = [
+            {"food": "4 cups Rice"},
+            {"food": "1/2 pound Boneless, Skinless Chicken Breasts"},
+            {"food": "2 Cloves Garlic"},
+            {"text": "2 large eggs, beaten"},
+            {"food": "2 tbsp soy sauce"},
+            {"food": "1 cup Peas & Carrots; frozen"},
+        ]
+        pantry = ["chicken_breast", "rice", "garlic", "egg", "soy_sauce"]
+        compared = providers._compare_edamam_ingredients(raw_ingredients, pantry)
+        self.assertEqual(len(compared["matched"]), 5)
+        self.assertEqual(len(compared["missing"]), 1)
+        self.assertAlmostEqual(compared["coverage"], 5 / 6, places=3)
+        self.assertEqual(compared["matched"][0]["name"], "Rice")
+        self.assertEqual(compared["matched"][0]["measure"], "4 cups")
+
+    def test_find_meals_intersects_multiple_pantry_ingredients_to_rank_fried_rice(self):
+        low_chicken_meals = [
+            {
+                "idMeal": str(91000 + i),
+                "strMeal": f"Other Chicken Dish {i}",
+                "strIngredient1": "Chicken Breast", "strMeasure1": "2",
+                "strIngredient2": "Cream", "strMeasure2": "1 cup",
+                "strIngredient3": "Flour", "strMeasure3": "2 tbsp",
+                "strIngredient4": "Paprika", "strMeasure4": "1 tsp",
+                "strIngredient5": "Butter", "strMeasure5": "2 tbsp",
+                "strIngredient6": "Celery", "strMeasure6": "1 stalk",
+            }
+            for i in range(4)
+        ]
+        fried_rice = {
+            "idMeal": "53367",
+            "strMeal": "Chicken Fried Rice",
+            "strInstructions": "Cook chicken. Fry rice with garlic and egg.",
+            "strIngredient1": "Chicken Thighs", "strMeasure1": "1 lb",
+            "strIngredient2": "Jasmine Rice", "strMeasure2": "4 cups",
+            "strIngredient3": "Garlic", "strMeasure3": "2 cloves minced",
+            "strIngredient4": "Egg", "strMeasure4": "3 Large",
+            "strIngredient5": "Soy Sauce", "strMeasure5": "2 tbsp",
+            "strIngredient6": "Carrots", "strMeasure6": "1 large",
+        }
+        details_map = {m["idMeal"]: m for m in [*low_chicken_meals, fried_rice]}
+
+        def provider(endpoint, query):
+            if endpoint == "filter.php":
+                ing = query["i"]
+                if ing == "chicken_breast":
+                    return {"meals": [{"idMeal": m["idMeal"], "strMeal": m["strMeal"]} for m in low_chicken_meals]}
+                if ing in ("rice", "garlic"):
+                    return {"meals": [{"idMeal": "53367", "strMeal": "Chicken Fried Rice"}]}
+                return {"meals": []}
+            return {"meals": [details_map[query["i"]]]}
+
+        with patch("meal_tools._get_json", side_effect=provider):
+            res = asyncio.run(meal_tools.find_meals("chicken, rice, garlic, egg", lang="en", relaxed=True, max_recipes=3))
+        self.assertEqual(res["status"], "completed")
+        self.assertEqual(res["recipes"][0]["recipe_name"], "Chicken Fried Rice")
+        self.assertEqual(len(res["recipes"][0]["matched"]), 4)
+
+    def test_deterministic_reply_prefers_highest_coverage_across_recipe_sources(self):
+        reply = culinary_agent._build_deterministic_reply(
+            "en",
+            recipes=[{"recipe_name": "Low Match Dish", "coverage": 0.17, "matched": [{"name": "chicken"}], "missing": [{"name": "pasta", "measure": "500g"}]}],
+            additional_recipes=[{"recipe_name": "Healthy Chicken Fried Rice", "coverage": 0.83, "matched": [{"name": "Rice"}, {"name": "Chicken"}], "missing": [{"name": "Peas", "measure": "1 cup"}]}],
+            products=[],
+            nutrition=None,
+            message="chicken, rice",
+        )
+        self.assertIn("Healthy Chicken Fried Rice", reply)
+        self.assertIn("83% pantry match", reply)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

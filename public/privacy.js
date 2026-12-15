@@ -88,6 +88,7 @@
     });
 
     renderProviders();
+    document.documentElement.classList.remove('i18n-pending');
   }
 
   if (langSelect) {
