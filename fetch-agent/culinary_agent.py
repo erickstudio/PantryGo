@@ -18,6 +18,7 @@ from llm_client import (
 )
 from meal_tools import (
     LOOKUP,
+    canonical,
     extract_pantry_from_message,
     find_meals,
     normalize,
@@ -42,6 +43,22 @@ _EXPLICIT_NUTRITION_RE = re.compile(
 _NUTRITION_RE = re.compile(
     r"(?:\b(calorias|caloría|calories|nutricion|nutrición|nutrition|nutrição|macros|proteina|protein|proteína|kcal)\b|"
     r"\b\d+(?:[.,]\d+)?\s*(?:g|kg|ml|l|oz|lb|cup|cups|tbsp|tsp|taza|tazas)\b)",
+    re.IGNORECASE,
+)
+_GREETING_HELP_RE = re.compile(
+    r"\b(hola|buenas|buenos dias|buenas tardes|buenas noches|hey|hi|hello|ayuda|help|"
+    r"que puedes hacer|what can you do|como funcionas|gracias|thanks|thank you|ola|"
+    r"bonjour|salut|merci|obrigado)\b",
+    re.IGNORECASE,
+)
+_ALTERNATIVE_RE = re.compile(
+    r"\b(otra|otro|alternativa|siguiente|distinta|diferente|another|other|next|different|"
+    r"outra|outro|autre|suivante)\b",
+    re.IGNORECASE,
+)
+_FOLLOWUP_QUESTION_RE = re.compile(
+    r"\b(falta|faltan|comprar|paso|pasos|prepar|cocin|receta|cena|comer|missing|"
+    r"step|steps|cook|recipe|dinner|etape|etapes|manque|manquent|receita)\b",
     re.IGNORECASE,
 )
 
@@ -116,14 +133,51 @@ _DISABLED_NUTRITION_REPLIES = {
     "fr": "Analyse nutritionnelle indisponible.",
 }
 
+_GREETING_REPLIES = {
+    "es": (
+        "¡Hola! Soy tu asistente de cocina de PantryGo. Dime qué ingredientes tienes en casa "
+        "(por ejemplo: «Tengo pollo, arroz y ajo») y te recomiendo recetas con lo que ya tienes, "
+        "lo que te falta y los pasos. También puedes preguntarme por calorías de un alimento (ej. «100g chicken breast») "
+        "o buscar un producto por nombre o código de barras."
+    ),
+    "en": (
+        "Hi! I'm your PantryGo kitchen assistant. Tell me what ingredients you have at home "
+        "(for example: \"I have chicken, rice and garlic\") and I'll recommend matching recipes, "
+        "missing items, and cooking steps. You can also ask for nutrition (e.g. \"100g chicken breast\") "
+        "or look up a product by name or barcode."
+    ),
+    "pt": (
+        "Olá! Sou o seu assistente de cozinha do PantryGo. Diga o que você tem em casa "
+        "(ex.: «Tenho frango, arroz e alho») e eu sugiro receitas, o que falta e os passos. "
+        "Você também pode consultar nutrição (ex.: «100g chicken breast») ou buscar um produto."
+    ),
+    "fr": (
+        "Bonjour ! Je suis votre assistant culinaire PantryGo. Dites-moi ce que vous avez chez vous "
+        "(ex. « J'ai poulet, riz et ail ») et je vous propose des recettes, ce qu'il manque et les étapes. "
+        "Vous pouvez aussi demander les valeurs nutritionnelles ou rechercher un produit."
+    ),
+}
+
+_RECIPE_RATE_LIMIT_REPLIES = {
+    "es": "Ahora mismo el catálogo de recetas está recibiendo muchas consultas. Intenta de nuevo en unos segundos; mientras tanto, aún puedes ver las recetas ya cargadas abajo.",
+    "en": "The recipe catalog is temporarily busy. Please try again in a few seconds; any loaded recipes are still available below.",
+    "pt": "O catálogo de receitas está temporariamente ocupado. Tente novamente em alguns segundos; as receitas carregadas continuam abaixo.",
+    "fr": "Le catalogue de recettes est temporairement saturé. Réessayez dans quelques secondes ; les recettes déjà chargées restent disponibles ci-dessous.",
+}
+
 
 def _merge_pantry(message: str, pantry_items: list[str] | None) -> list[str]:
     merged: list[str] = []
+    valid_canonicals = set(LOOKUP.values())
     for raw in pantry_items or []:
         if not isinstance(raw, str):
             continue
         norm = normalize(raw)
         key = LOOKUP.get(norm)
+        if not key:
+            cand = canonical(raw)
+            if cand in valid_canonicals:
+                key = cand
         if key and key not in merged:
             merged.append(key)
         if len(merged) == 12:
@@ -160,6 +214,7 @@ def _build_intent_flags(message: str, *, has_barcode: bool, wants_nutrition: boo
     return {
         "wants_steps": any(w in msg_norm for w in ("paso", "pasos", "como", "prepar", "step", "steps", "how", "etape", "etapes", "modo")),
         "wants_missing": any(w in msg_norm for w in ("falta", "faltan", "comprar", "missing", "buy", "manque", "manquent")),
+        "wants_alternative": bool(_ALTERNATIVE_RE.search(msg_norm)),
         "wants_nutrition": bool(wants_nutrition),
         "has_barcode": bool(has_barcode),
     }
@@ -247,10 +302,12 @@ def _build_deterministic_reply(
     products: list[dict[str, Any]],
     nutrition: dict[str, Any] | None,
     message: str,
+    history: list[dict[str, str]] | None = None,
 ) -> str:
     msg_norm = normalize(message)
     wants_steps = any(w in msg_norm for w in ("paso", "pasos", "como", "prepar", "step", "steps", "how", "etape", "etapes", "modo"))
     wants_missing = any(w in msg_norm for w in ("falta", "faltan", "comprar", "missing", "buy", "manque", "manquent"))
+    wants_alt = bool(_ALTERNATIVE_RE.search(msg_norm))
 
     all_recipes = sorted(
         [*recipes, *additional_recipes],
@@ -259,24 +316,77 @@ def _build_deterministic_reply(
     )
 
     if all_recipes:
-        top = all_recipes[0]
+        pick_idx = 0
+        if wants_alt and len(all_recipes) >= 2:
+            assistant_turns = sum(1 for h in (history or []) if isinstance(h, dict) and h.get("role") == "assistant")
+            pick_idx = 1 if assistant_turns <= 1 else ((assistant_turns - 1) % (len(all_recipes) - 1)) + 1
+        top = all_recipes[pick_idx]
         pct = round(float(top.get("coverage") or 0) * 100)
         matched_names = ", ".join(item["name"] for item in (top.get("matched") or []))
+        missing_limit = 10 if (wants_missing or wants_steps) else 6
         missing_names = ", ".join(
             f"{item['name']} ({item['measure']})" if item.get("measure") else item["name"]
-            for item in (top.get("missing") or [])[:6]
+            for item in (top.get("missing") or [])[:missing_limit]
         )
+        alt_titles = [r["recipe_name"] for idx_r, r in enumerate(all_recipes) if idx_r != pick_idx][:2]
         alt_count = max(0, len(all_recipes) - 1)
         steps = top.get("steps") or []
+
+        if wants_steps or wants_missing:
+            lines: list[str] = []
+            if lang == "en":
+                lines.append(f"**{top['recipe_name']}** ({pct}% pantry match)")
+                if matched_names:
+                    lines.append(f"You have: {matched_names}.")
+                if wants_missing or missing_names:
+                    lines.append(f"Missing ({len(top.get('missing') or [])}): {missing_names or 'none by name'}.")
+                if wants_steps and steps:
+                    lines.append("Steps:\n" + "\n".join(f"{i+1}. {s}" for i, s in enumerate(steps[:6])))
+                if alt_count:
+                    lines.append("Say \"another option\" to see another recipe.")
+                return "\n\n".join(lines)
+            if lang == "pt":
+                lines.append(f"**{top['recipe_name']}** ({pct}% na sua despensa)")
+                if matched_names:
+                    lines.append(f"Você já tem: {matched_names}.")
+                if wants_missing or missing_names:
+                    lines.append(f"Faltam ({len(top.get('missing') or [])}): {missing_names or 'nenhum por nome'}.")
+                if wants_steps and steps:
+                    lines.append("Preparo:\n" + "\n".join(f"{i+1}. {s}" for i, s in enumerate(steps[:6])))
+                if alt_count:
+                    lines.append("Diga «outra opção» para ver outra receita.")
+                return "\n\n".join(lines)
+            if lang == "fr":
+                lines.append(f"**{top['recipe_name']}** ({pct}% disponible)")
+                if matched_names:
+                    lines.append(f"Vous avez déjà : {matched_names}.")
+                if wants_missing or missing_names:
+                    lines.append(f"Manquants ({len(top.get('missing') or [])}) : {missing_names or 'aucun par nom'}.")
+                if wants_steps and steps:
+                    lines.append("Étapes :\n" + "\n".join(f"{i+1}. {s}" for i, s in enumerate(steps[:6])))
+                if alt_count:
+                    lines.append("Dites « autre option » pour voir une autre recette.")
+                return "\n\n".join(lines)
+
+            lines.append(f"**{top['recipe_name']}** ({pct}% en tu despensa)")
+            if matched_names:
+                lines.append(f"Ya tienes: {matched_names}.")
+            if wants_missing or missing_names:
+                lines.append(f"Te faltan ({len(top.get('missing') or [])}): {missing_names or 'ninguno por nombre'}.")
+            if wants_steps and steps:
+                lines.append("Preparación:\n" + "\n".join(f"{i+1}. {s}" for i, s in enumerate(steps[:6])))
+            if alt_count:
+                lines.append("Si prefieres otra idea, dime «otra opción».")
+            return "\n\n".join(lines)
 
         if lang == "en":
             parts = [f"I recommend **{top['recipe_name']}** ({pct}% pantry match)."]
             if matched_names:
                 parts.append(f"You already have: {matched_names}.")
-            if wants_missing or missing_names:
-                parts.append(f"Missing ({len(top.get('missing') or [])}): {missing_names or 'none by name'}.")
-            if wants_steps and steps:
-                parts.append("First steps: " + " ".join(f"{i+1}. {s}" for i, s in enumerate(steps[:3])))
+            if missing_names:
+                parts.append(f"Missing ({len(top.get('missing') or [])}): {missing_names}.")
+            if alt_titles:
+                parts.append(f"Other options: {', '.join(alt_titles)}. Ask me for the steps, what's missing, or say \"another option\".")
             elif alt_count:
                 parts.append(f"I also found {alt_count} more option(s) below with step-by-step instructions.")
             return " ".join(parts)
@@ -285,10 +395,10 @@ def _build_deterministic_reply(
             parts = [f"Recomendo **{top['recipe_name']}** ({pct}% na sua despensa)."]
             if matched_names:
                 parts.append(f"Você já tem: {matched_names}.")
-            if wants_missing or missing_names:
-                parts.append(f"Faltam ({len(top.get('missing') or [])}): {missing_names or 'nenhum por nome'}.")
-            if wants_steps and steps:
-                parts.append("Primeiros passos: " + " ".join(f"{i+1}. {s}" for i, s in enumerate(steps[:3])))
+            if missing_names:
+                parts.append(f"Faltam ({len(top.get('missing') or [])}): {missing_names}.")
+            if alt_titles:
+                parts.append(f"Outras opções: {', '.join(alt_titles)}. Pergunte pelos passos, o que falta ou diga «outra opção».")
             elif alt_count:
                 parts.append(f"Também encontrei mais {alt_count} opção(ões) abaixo com o passo a passo.")
             return " ".join(parts)
@@ -297,10 +407,10 @@ def _build_deterministic_reply(
             parts = [f"Je recommande **{top['recipe_name']}** ({pct}% disponible)."]
             if matched_names:
                 parts.append(f"Vous avez déjà : {matched_names}.")
-            if wants_missing or missing_names:
-                parts.append(f"Manquants ({len(top.get('missing') or [])}) : {missing_names or 'aucun par nom'}.")
-            if wants_steps and steps:
-                parts.append("Premières étapes : " + " ".join(f"{i+1}. {s}" for i, s in enumerate(steps[:3])))
+            if missing_names:
+                parts.append(f"Manquants ({len(top.get('missing') or [])}) : {missing_names}.")
+            if alt_titles:
+                parts.append(f"Autres options : {', '.join(alt_titles)}. Demandez les étapes, ce qu'il manque ou dites « autre option ».")
             elif alt_count:
                 parts.append(f"J'ai aussi trouvé {alt_count} autre(s) option(s) ci-dessous avec les étapes.")
             return " ".join(parts)
@@ -308,10 +418,10 @@ def _build_deterministic_reply(
         parts = [f"Te recomiendo **{top['recipe_name']}** ({pct}% en tu despensa)."]
         if matched_names:
             parts.append(f"Ya tienes: {matched_names}.")
-        if wants_missing or missing_names:
-            parts.append(f"Te faltan ({len(top.get('missing') or [])}): {missing_names or 'ninguno por nombre'}.")
-        if wants_steps and steps:
-            parts.append("Primeros pasos: " + " ".join(f"{i+1}. {s}" for i, s in enumerate(steps[:3])))
+        if missing_names:
+            parts.append(f"Te faltan ({len(top.get('missing') or [])}): {missing_names}.")
+        if alt_titles:
+            parts.append(f"También tengo: {', '.join(alt_titles)}. Pregúntame por los pasos, lo que falta o dime «otra opción».")
         elif alt_count:
             parts.append(f"También encontré {alt_count} opción(es) más abajo para que veas ingredientes y pasos.")
         return " ".join(parts)
@@ -390,6 +500,9 @@ async def run_agent_turn(
     products: list[dict[str, Any]] = []
     nutrition: dict[str, Any] | None = None
     tool_trace: list[dict[str, Any]] = []
+    meals_rate_limited = False
+    greeting_handled = False
+    followup_needs_pantry = False
 
     if barcode_match:
         code = barcode_match.group(1)
@@ -426,8 +539,15 @@ async def run_agent_turn(
                     "count": len(recipes),
                     "latency_ms": meal_res.get("latency_ms", 0),
                 })
-        except Exception:
-            tool_trace.append({"tool": "TheMealDB", "status": "unavailable", "count": 0, "latency_ms": 0})
+        except Exception as exc:
+            is_limit = "budget limit" in str(exc).lower()
+            meals_rate_limited = is_limit
+            tool_trace.append({
+                "tool": "TheMealDB",
+                "status": "rate_limited" if is_limit else "unavailable",
+                "count": 0,
+                "latency_ms": 0,
+            })
 
         if edamam_recipes_enabled():
             try:
@@ -443,14 +563,20 @@ async def run_agent_turn(
             except Exception:
                 tool_trace.append({"tool": "Edamam Recipes", "status": "unavailable", "count": 0, "latency_ms": 0})
     else:
-        off_res = await search_openfoodfacts(clean_msg, lang=resolved_lang, limit=4)
-        products = off_res.get("products") or []
-        tool_trace.append({
-            "tool": "Open Food Facts",
-            "status": off_res.get("status", "unavailable"),
-            "count": len(products),
-            "latency_ms": off_res.get("latency_ms", 0),
-        })
+        norm_msg = normalize(clean_msg)
+        if _GREETING_HELP_RE.search(norm_msg):
+            greeting_handled = True
+        elif _FOLLOWUP_QUESTION_RE.search(norm_msg) or clean_msg.startswith(("¿", "?")):
+            followup_needs_pantry = True
+        else:
+            off_res = await search_openfoodfacts(clean_msg, lang=resolved_lang, limit=4)
+            products = off_res.get("products") or []
+            tool_trace.append({
+                "tool": "Open Food Facts",
+                "status": off_res.get("status", "unavailable"),
+                "count": len(products),
+                "latency_ms": off_res.get("latency_ms", 0),
+            })
 
     has_any_data = bool(recipes or additional_recipes or products or (nutrition and nutrition.get("status") == "completed"))
     mode = "basic"
@@ -568,9 +694,18 @@ async def run_agent_turn(
                     reply_text = ""
 
     if not reply_text:
-        if not has_any_data and not merged_pantry and not barcode_match and not wants_nutrition:
+        if greeting_handled:
+            reply_text = _GREETING_REPLIES[resolved_lang]
+            mode_reason = "greeting"
+            status = "completed"
+        elif followup_needs_pantry or (not has_any_data and not merged_pantry and not barcode_match and not wants_nutrition):
             reply_text = _NEED_INPUT_REPLIES[resolved_lang]
+            mode_reason = "needs_input"
             status = "needs_input"
+        elif meals_rate_limited and not has_any_data:
+            reply_text = _RECIPE_RATE_LIMIT_REPLIES[resolved_lang]
+            mode_reason = "provider_rate_limited"
+            status = "rate_limited"
         elif nutrition and nutrition.get("status") == "disabled":
             reply_text = _DISABLED_NUTRITION_REPLIES[resolved_lang]
             mode_reason = "nutrition_disabled"
@@ -583,6 +718,7 @@ async def run_agent_turn(
                 products=products,
                 nutrition=nutrition,
                 message=clean_msg,
+                history=history,
             )
             status = "completed" if has_any_data else "empty"
     else:

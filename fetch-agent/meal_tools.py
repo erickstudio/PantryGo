@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import re
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -439,6 +440,18 @@ def _serialize_meal(meal: dict, match: dict) -> dict:
     }
 
 
+_MEALDB_CACHE: dict[tuple[str, tuple[tuple[str, str], ...]], tuple[float, dict]] = {}
+_MEALDB_CACHE_LOCK = threading.Lock()
+_MEALDB_CACHE_TTL = 900.0
+_MEALDB_CACHE_MAX = 128
+
+
+def clear_mealdb_cache() -> None:
+    """Clear the bounded in-memory TheMealDB cache (used in tests)."""
+    with _MEALDB_CACHE_LOCK:
+        _MEALDB_CACHE.clear()
+
+
 def _get_json(endpoint: str, query: dict) -> dict:
     key = urllib.parse.quote(os.getenv("THEMEALDB_API_KEY", "1").strip() or "1", safe="")
     url = f"https://www.themealdb.com/api/json/v1/{key}/{endpoint}?{urllib.parse.urlencode(query)}"
@@ -458,6 +471,38 @@ def _get_json(endpoint: str, query: dict) -> dict:
         return data
     except (OSError, ValueError, urllib.error.URLError) as exc:
         raise RuntimeError("TheMealDB is temporarily unavailable") from exc
+
+
+_LIVE_GET_JSON = _get_json
+
+
+def _fetch_mealdb(endpoint: str, query: dict, *, required: bool = True) -> dict | None:
+    """Read TheMealDB with a 15-minute live cache; reserve quota only on live cache misses."""
+    use_cache = _get_json is _LIVE_GET_JSON
+    cache_key = (endpoint, tuple(sorted((str(k), str(v)) for k, v in query.items())))
+    if use_cache:
+        now = time.monotonic()
+        with _MEALDB_CACHE_LOCK:
+            cached = _MEALDB_CACHE.get(cache_key)
+            if cached and (now - cached[0]) < _MEALDB_CACHE_TTL:
+                return cached[1]
+            if cached:
+                _MEALDB_CACHE.pop(cache_key, None)
+
+    if not reserve_provider_call("themealdb")["allowed"]:
+        if required:
+            raise RuntimeError("TheMealDB budget limit reached")
+        return None
+
+    data = _get_json(endpoint, query)
+    if use_cache:
+        now = time.monotonic()
+        with _MEALDB_CACHE_LOCK:
+            if len(_MEALDB_CACHE) >= _MEALDB_CACHE_MAX:
+                oldest_key = min(_MEALDB_CACHE.items(), key=lambda kv: kv[1][0])[0]
+                _MEALDB_CACHE.pop(oldest_key, None)
+            _MEALDB_CACHE[cache_key] = (now, data)
+    return data
 
 
 async def find_meals(
@@ -484,10 +529,8 @@ async def find_meals(
         }
 
     limit = min(3, max(1, int(max_recipes)))
-    if not reserve_provider_call("themealdb")["allowed"]:
-        raise RuntimeError("TheMealDB budget limit reached")
-    listing = await asyncio.to_thread(_get_json, "filter.php", {"i": pantry[0]})
-    candidates = listing.get("meals") or []
+    listing = await asyncio.to_thread(_fetch_mealdb, "filter.php", {"i": pantry[0]}, required=True)
+    candidates = (listing or {}).get("meals") or []
     if not isinstance(candidates, list):
         raise RuntimeError("Invalid TheMealDB results")
 
@@ -506,30 +549,29 @@ async def find_meals(
             primary_ids.append(code)
 
     if len(primary_ids) > limit and len(pantry) >= 2:
-        secondary_keys = [k for k in pantry[1:3] if reserve_provider_call("themealdb")["allowed"]]
-        if secondary_keys:
-            sec_replies = await asyncio.gather(
-                *[asyncio.to_thread(_get_json, "filter.php", {"i": key}) for key in secondary_keys],
-                return_exceptions=True,
-            )
-            for key, sec_reply in zip(secondary_keys, sec_replies):
-                if isinstance(sec_reply, Exception) or not isinstance(sec_reply, dict):
+        secondary_keys = list(pantry[1:3])
+        sec_replies = await asyncio.gather(
+            *[asyncio.to_thread(_fetch_mealdb, "filter.php", {"i": key}, required=False) for key in secondary_keys],
+            return_exceptions=True,
+        )
+        for key, sec_reply in zip(secondary_keys, sec_replies):
+            if isinstance(sec_reply, Exception) or not isinstance(sec_reply, dict):
+                continue
+            sec_meals = sec_reply.get("meals") or []
+            if not isinstance(sec_meals, list):
+                continue
+            for item in sec_meals:
+                if not isinstance(item, dict):
                     continue
-                sec_meals = sec_reply.get("meals") or []
-                if not isinstance(sec_meals, list):
+                code = str(item.get("idMeal") or "")
+                if not code.isdigit():
                     continue
-                for item in sec_meals:
-                    if not isinstance(item, dict):
-                        continue
-                    code = str(item.get("idMeal") or "")
-                    if not code.isdigit():
-                        continue
-                    if code not in filter_hits:
-                        filter_hits[code] = set()
-                        ordered_ids.append(code)
-                    filter_hits[code].add(key)
-                    if not meal_names.get(code):
-                        meal_names[code] = str(item.get("strMeal") or "")
+                if code not in filter_hits:
+                    filter_hits[code] = set()
+                    ordered_ids.append(code)
+                filter_hits[code].add(key)
+                if not meal_names.get(code):
+                    meal_names[code] = str(item.get("strMeal") or "")
 
     def _title_matches_pantry(title_lower: str, key: str) -> bool:
         if key == "chicken_breast":
@@ -559,16 +601,16 @@ async def find_meals(
     else:
         ids = ordered_ids[:limit]
 
-    allowed_ids = [code for code in ids if reserve_provider_call("themealdb")["allowed"]]
-    if not allowed_ids and ids:
-        raise RuntimeError("TheMealDB budget limit reached")
-
     replies = await asyncio.gather(
-        *[asyncio.to_thread(_get_json, "lookup.php", {"i": code}) for code in allowed_ids],
+        *[asyncio.to_thread(_fetch_mealdb, "lookup.php", {"i": code}, required=False) for code in ids],
         return_exceptions=True,
     )
     meals = []
-    for code, reply in zip(allowed_ids, replies):
+    budget_denied = False
+    for code, reply in zip(ids, replies):
+        if reply is None:
+            budget_denied = True
+            continue
         if isinstance(reply, Exception):
             continue
         details = reply.get("meals") or []
@@ -578,6 +620,8 @@ async def find_meals(
                     meals.append((meal, compare_pantry(meal, pantry)))
 
     if not meals:
+        if ids and budget_denied and not any(isinstance(reply, dict) for reply in replies):
+            raise RuntimeError("TheMealDB budget limit reached")
         if ids and any(isinstance(reply, Exception) for reply in replies):
             raise RuntimeError("Could not retrieve complete recipe details")
         return {
@@ -634,10 +678,8 @@ async def find_meal(
 
 
 async def find_meal_by_id(meal_id: str, pantry_text: str = "") -> dict | None:
-    if not reserve_provider_call("themealdb")["allowed"]:
-        raise RuntimeError("TheMealDB budget limit reached")
-    response = await asyncio.to_thread(_get_json, "lookup.php", {"i": meal_id})
-    meals = response.get("meals")
+    response = await asyncio.to_thread(_fetch_mealdb, "lookup.php", {"i": meal_id}, required=True)
+    meals = (response or {}).get("meals")
     if not isinstance(meals, list):
         return None
     for meal in meals:

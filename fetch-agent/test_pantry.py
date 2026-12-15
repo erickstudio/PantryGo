@@ -582,6 +582,116 @@ class PantryTests(unittest.TestCase):
         self.assertIn("Healthy Chicken Fried Rice", reply)
         self.assertIn("83% pantry match", reply)
 
+    def test_mealdb_cache_avoids_duplicate_provider_calls(self):
+        meal_tools.clear_mealdb_cache()
+        urls = []
+
+        class FakeResp:
+            def __init__(self, payload):
+                self._raw = json.dumps(payload).encode("utf-8")
+
+            def read(self, *_args):
+                return self._raw
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+        def fake_urlopen(req, timeout=0):
+            urls.append(req.full_url)
+            if "filter.php" in req.full_url:
+                return FakeResp({"meals": [{"idMeal": "90001", "strMeal": MEAL["strMeal"]}]})
+            return FakeResp({"meals": [MEAL]})
+
+        with patch("urllib.request.urlopen", side_effect=fake_urlopen):
+            first = asyncio.run(meal_tools.find_meals("pollo, arroz, ajo", relaxed=True))
+            calls_after_first = len(urls)
+            second = asyncio.run(meal_tools.find_meals("pollo, arroz, ajo", relaxed=True))
+        meal_tools.clear_mealdb_cache()
+
+        self.assertEqual(first["status"], "completed")
+        self.assertGreater(calls_after_first, 0)
+        self.assertEqual(len(urls), calls_after_first)
+        self.assertEqual(second["recipe_name"], first["recipe_name"])
+
+    def test_culinary_agent_handles_greetings_followups_and_alternatives(self):
+        with patch.dict(os.environ, {"GEMINI_ENABLED": "false"}, clear=False), \
+             patch("culinary_agent.search_openfoodfacts") as off_mock:
+            greet = asyncio.run(culinary_agent.run_agent_turn("Hola", lang="es"))
+            self.assertEqual(greet["status"], "completed")
+            self.assertIn("asistente de cocina", greet["reply"].lower())
+
+            followup_empty = asyncio.run(
+                culinary_agent.run_agent_turn("¿Qué ingredientes me faltan y cuáles son los pasos?", lang="es")
+            )
+            self.assertEqual(followup_empty["status"], "needs_input")
+            self.assertIn("ingredientes", followup_empty["reply"].lower())
+        off_mock.assert_not_called()
+
+        alt_reply = culinary_agent._build_deterministic_reply(
+            "es",
+            recipes=[
+                {"recipe_name": "Receta Uno", "coverage": 0.6, "matched": [{"name": "Pollo"}], "missing": [], "steps": ["Paso A"]},
+                {"recipe_name": "Receta Dos", "coverage": 0.4, "matched": [{"name": "Arroz"}], "missing": [{"name": "Sal", "measure": "1 tsp"}], "steps": ["Paso B"]},
+            ],
+            additional_recipes=[],
+            products=[],
+            nutrition=None,
+            message="dame otra opción",
+        )
+        self.assertIn("Receta Dos", alt_reply)
+
+        with patch.dict(os.environ, {"GEMINI_ENABLED": "false", "EDAMAM_RECIPES_ENABLED": "false"}, clear=False), \
+             patch("culinary_agent.find_meals", side_effect=RuntimeError("TheMealDB budget limit reached")):
+            limited = asyncio.run(culinary_agent.run_agent_turn("Pollo, Arroz, Ajo", lang="es"))
+        self.assertEqual(limited["status"], "rate_limited")
+        self.assertNotIn("No encontré coincidencias completas", limited["reply"])
+
+    def test_auto_enable_flags_respect_kill_switches_and_keys(self):
+        with patch.dict(
+            os.environ,
+            {"GEMINI_ENABLED": "", "GEMINI_AI": "fixture-gemini-key", "GEMINI_API_KEY": ""},
+            clear=False,
+        ):
+            self.assertTrue(rate_limiter.gemini_enabled())
+
+        with patch.dict(
+            os.environ,
+            {"GEMINI_ENABLED": "false", "GEMINI_AI": "fixture-gemini-key"},
+            clear=False,
+        ):
+            self.assertFalse(rate_limiter.gemini_enabled())
+
+        with patch.dict(
+            os.environ,
+            {"GEMINI_ENABLED": "", "GEMINI_AI": "your-gemini-api-key", "GEMINI_API_KEY": ""},
+            clear=False,
+        ):
+            self.assertFalse(rate_limiter.gemini_enabled())
+
+        with patch.dict(
+            os.environ,
+            {"EDAMAM_NUTRITION_ENABLED": "", "RAPIDAPI_KEY": "fixture-rapid-key"},
+            clear=False,
+        ):
+            self.assertTrue(rate_limiter.edamam_nutrition_enabled())
+
+        with patch.dict(
+            os.environ,
+            {"EDAMAM_NUTRITION_ENABLED": "false", "RAPIDAPI_KEY": "fixture-rapid-key"},
+            clear=False,
+        ):
+            self.assertFalse(rate_limiter.edamam_nutrition_enabled())
+
+        with patch.dict(
+            os.environ,
+            {"EDAMAM_NUTRITION_ENABLED": "", "RAPIDAPI_KEY": ""},
+            clear=False,
+        ):
+            self.assertFalse(rate_limiter.edamam_nutrition_enabled())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

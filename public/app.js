@@ -11,6 +11,7 @@
   let recipeTranslations = {};
   let linkedRecipeMessage = '';
   let expandedRecipeKey = null;
+  let activeRecipeIndex = 0;
   let lastProductsData = null;
   let lastNutritionData = null;
 
@@ -752,6 +753,96 @@
     nutritionResultsEl.append(grid);
   }
 
+  function tryLocalRecipeFollowUp(msg) {
+    const merged = allMergedRecipes();
+    if (!msg || !merged.length) return false;
+    if (/\b\d{8,14}\b/.test(msg)) return false;
+    if (
+      /\b\d+(?:[.,]\d+)?\s*(?:g|kg|ml|oz|lb|cup|cups|tbsp|tsp|taza|tazas|kcal)\b/i.test(msg)
+      || /\b(calorias|caloría|calories|nutricion|nutrición|nutrition|macros|proteina|protein)\b/i.test(msg)
+    ) {
+      return false;
+    }
+    if (/\b(tengo|i have|tenho|j'ai|j ai)\b/i.test(msg)) return false;
+    if (msg.includes(',') && !msg.includes('?') && !msg.includes('¿')) return false;
+
+    const wantsSteps = /\b(paso|pasos|como|cómo|prepar|instrucc|step|steps|how|cook|etape|étape|etapes|étapes|modo)\b/i.test(msg);
+    const wantsMissing = /\b(falta|faltan|comprar|necesito|missing|need|buy|manque|manquent)\b/i.test(msg);
+    const wantsAlt = /\b(otra|otro|alternativa|siguiente|otra opcion|otra opción|another|other|next|different|outra|autre)\b/i.test(msg);
+    if (!wantsSteps && !wantsMissing && !wantsAlt) return false;
+
+    if (wantsAlt && merged.length > 1) {
+      activeRecipeIndex = (activeRecipeIndex + 1) % merged.length;
+    } else if (activeRecipeIndex >= merged.length) {
+      activeRecipeIndex = 0;
+    }
+    const rec = merged[activeRecipeIndex] || merged[0];
+    expandedRecipeKey = rec.id || `rec-${activeRecipeIndex}`;
+
+    const pct = Math.round((rec.coverage || 0) * 100);
+    const matched = (rec.matched || []).map((m) => m.name).join(', ');
+    const missingItems = rec.missing || [];
+    const missingText = missingItems
+      .slice(0, 10)
+      .map((m) => (m.measure ? `${m.name} (${m.measure})` : m.name))
+      .join(', ');
+    const steps = rec.steps || [];
+
+    const lines = [];
+    if (currentLang === 'en') {
+      lines.push(`**${rec.recipe_name}** (${pct}% pantry match)`);
+      if (matched) lines.push(`You have: ${matched}.`);
+      if (wantsMissing || missingText) {
+        lines.push(`Missing (${missingItems.length}): ${missingText || 'none by name'}.`);
+      }
+      if ((wantsSteps || wantsAlt) && steps.length) {
+        const slice = wantsSteps ? steps.slice(0, 6) : steps.slice(0, 3);
+        lines.push(`Steps:\n${slice.map((s, i) => `${i + 1}. ${s}`).join('\n')}`);
+      }
+      if (merged.length > 1) lines.push('Say "another option" to switch recipes or tap "View ingredients & steps" below.');
+    } else if (currentLang === 'pt') {
+      lines.push(`**${rec.recipe_name}** (${pct}% na sua despensa)`);
+      if (matched) lines.push(`Você já tem: ${matched}.`);
+      if (wantsMissing || missingText) {
+        lines.push(`Faltam (${missingItems.length}): ${missingText || 'nenhum por nome'}.`);
+      }
+      if ((wantsSteps || wantsAlt) && steps.length) {
+        const slice = wantsSteps ? steps.slice(0, 6) : steps.slice(0, 3);
+        lines.push(`Preparo:\n${slice.map((s, i) => `${i + 1}. ${s}`).join('\n')}`);
+      }
+      if (merged.length > 1) lines.push('Diga «outra opção» para ver outra receita.');
+    } else if (currentLang === 'fr') {
+      lines.push(`**${rec.recipe_name}** (${pct}% disponible)`);
+      if (matched) lines.push(`Vous avez déjà : ${matched}.`);
+      if (wantsMissing || missingText) {
+        lines.push(`Manquants (${missingItems.length}) : ${missingText || 'aucun par nom'}.`);
+      }
+      if ((wantsSteps || wantsAlt) && steps.length) {
+        const slice = wantsSteps ? steps.slice(0, 6) : steps.slice(0, 3);
+        lines.push(`Étapes :\n${slice.map((s, i) => `${i + 1}. ${s}`).join('\n')}`);
+      }
+      if (merged.length > 1) lines.push('Dites « autre option » pour voir une autre recette.');
+    } else {
+      lines.push(`**${rec.recipe_name}** (${pct}% en tu despensa)`);
+      if (matched) lines.push(`Ya tienes: ${matched}.`);
+      if (wantsMissing || missingText) {
+        lines.push(`Te faltan (${missingItems.length}): ${missingText || 'ninguno por nombre'}.`);
+      }
+      if ((wantsSteps || wantsAlt) && steps.length) {
+        const slice = wantsSteps ? steps.slice(0, 6) : steps.slice(0, 3);
+        lines.push(`Preparación:\n${slice.map((s, i) => `${i + 1}. ${s}`).join('\n')}`);
+      }
+      if (merged.length > 1) lines.push('Dime «otra opción» si quieres ver otra receta.');
+    }
+
+    chatHistory.push({
+      role: 'assistant',
+      content: lines.join('\n\n'),
+    });
+    renderConversation();
+    return true;
+  }
+
   async function sendAgentMessage(rawText) {
     const copy = t();
     const msg = String(rawText || '').trim();
@@ -763,6 +854,10 @@
       content: msg || active.join(', '),
     });
     renderConversation();
+
+    if (tryLocalRecipeFollowUp(msg)) {
+      return;
+    }
 
     chatSubmitBtn.disabled = true;
     chatSubmitBtn.textContent = copy.chatSending;
@@ -786,7 +881,11 @@
         signal: abort.signal,
       });
       const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || copy.genericErr);
+      if (!resp.ok) {
+        const retryAfter = resp.status === 429 ? resp.headers.get('Retry-After') : null;
+        const baseErr = data.error || copy.genericErr;
+        throw new Error(retryAfter ? `${baseErr} (${retryAfter}s)` : baseErr);
+      }
 
       const fullReply = data.mode_notice
         ? `${data.reply || ''}\n\n${data.mode_notice}`.trim()
@@ -797,8 +896,10 @@
       });
       if (Array.isArray(data.recipes) && data.recipes.length) {
         currentRecipes = data.recipes;
+        activeRecipeIndex = 0;
       } else if (data.status === 'completed' && data.recipes) {
         currentRecipes = data.recipes;
+        activeRecipeIndex = 0;
       }
       if (Array.isArray(data.additional_recipes)) {
         currentAdditionalRecipes = data.additional_recipes;

@@ -66,8 +66,32 @@ def _int_env(name: str, default: int) -> int:
         return default
 
 
+_KEY_PLACEHOLDERS = {
+    "your-gemini-api-key",
+    "your-rapidapi-key",
+    "your-asi-one-api-key",
+    "your-nebius-api-key",
+    "your-openai-api-key",
+}
+
+
+def _has_real_key(*names: str) -> bool:
+    wanted = {name.upper() for name in names}
+    for name in names:
+        val = os.getenv(name, "").strip()
+        if val and val not in _KEY_PLACEHOLDERS:
+            return True
+    for key, raw in os.environ.items():
+        cleaned = str(raw or "").strip()
+        if key.strip().upper() in wanted and cleaned and cleaned not in _KEY_PLACEHOLDERS:
+            return True
+    return False
+
+
 def gemini_enabled() -> bool:
-    return flag_enabled("GEMINI_ENABLED", False)
+    if os.getenv("GEMINI_ENABLED", "").strip():
+        return flag_enabled("GEMINI_ENABLED", False)
+    return _has_real_key("GEMINI_API_KEY", "GEMINI_AI")
 
 
 def gemini_agent_enabled() -> bool:
@@ -79,7 +103,9 @@ def edamam_recipes_enabled() -> bool:
 
 
 def edamam_nutrition_enabled() -> bool:
-    return flag_enabled("EDAMAM_NUTRITION_ENABLED", False)
+    if os.getenv("EDAMAM_NUTRITION_ENABLED", "").strip():
+        return flag_enabled("EDAMAM_NUTRITION_ENABLED", False)
+    return _has_real_key("RAPIDAPI_KEY")
 
 
 def utc_day_key(now: datetime | None = None) -> tuple[str, int]:
